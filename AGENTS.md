@@ -29,6 +29,7 @@ You are a single agent with no subagents. You play each role in turn: at the sta
 
 ### 1.1 Open
 
+0. Give the Director the project state summary per `docs/ORCHESTRATION.md` §6.1 A1.1 before the agenda.
 1. Run `scripts/session-open.sh` and paste its output.
 2. If it reports leftovers (dirty tree, unpushed commits, stale branches, open PRs), reconcile first: finish and push them, or report them and ask. Plan no new work until the repo is clean.
 3. Load context: `PROJECT.md`, `TODO.md` (backlog, open Proposals, last retro), the last release notes, and the files the task touches.
