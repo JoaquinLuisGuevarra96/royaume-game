@@ -22,3 +22,4 @@ At the start of every phase you play Planner. Re-read the TL;DR in AGENTS.md and
 ## Constraints
 - Do not claim cold checks that did not happen.
 - Do not edit role files on your own initiative.
+- At step [0], give the project state summary per `docs/ORCHESTRATION.md` §6.1 A1.1 before the agenda.
