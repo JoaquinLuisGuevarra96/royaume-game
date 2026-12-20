@@ -1,0 +1,93 @@
+name: CI
+
+'on':
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  headless-checks:
+    name: Headless smoke checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: "4.8.0"
+          use-dotnet: false
+
+      - name: Import project
+        run: |
+          set -euo pipefail
+          godot --headless --path game --import > import.log 2>&1 || true
+          cat import.log
+          if grep -v "BUG: Unreferenced\|RID allocations\|Pages in use\|PagedAllocator" import.log | grep -q "ERROR"; then
+            echo "::error::Godot import reported ERROR"
+            exit 1
+          fi
+
+      - name: Run smoke test
+        run: |
+          set -euo pipefail
+          godot --headless --path game --script res://tests/smoke.gd > smoke.log 2>&1
+          cat smoke.log
+          if ! grep -q "SMOKE PASS" smoke.log; then
+            echo "::error::Smoke test did not print SMOKE PASS"
+            exit 1
+          fi
+
+      - name: Scene runs 8s without error
+        run: |
+          set -euo pipefail
+          timeout 8 godot --headless --path game res://scenes/main.tscn > scene.log 2>&1 || true
+          cat scene.log
+          if grep -v "BUG: Unreferenced\|RID allocations\|Pages in use\|PagedAllocator" scene.log | grep -q "ERROR"; then
+            echo "::error::Scene run reported ERROR"
+            exit 1
+          fi
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-logs
+          path: |
+            import.log
+            smoke.log
+            scene.log
+          retention-days: 7
+
+  gdlint:
+    name: GDScript lint (warning)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install gdtoolkit
+        run: pip install gdtoolkit
+
+      - name: Run gdlint
+        run: gdlint game/scripts || true

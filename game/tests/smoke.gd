@@ -1,0 +1,1841 @@
+extends SceneTree
+
+# Headless smoke test for Phase 1 Foundation.
+# Run with: godot --headless --path game --script res://tests/smoke.gd
+# Prints "SMOKE PASS" and exits 0 on success, or "SMOKE FAIL: ..." and exits 1.
+
+func _init():
+	var main_scene = load("res://scenes/main.tscn")
+	if main_scene == null:
+		_fail("could not load res://scenes/main.tscn")
+		return
+	var instance = main_scene.instantiate()
+	if instance == null:
+		_fail("could not instantiate main.tscn")
+		return
+	root.add_child(instance)
+	await process_frame
+	await process_frame
+
+	var failures: Array = []
+
+	# Structural checks.
+	if instance.get_node_or_null("Camera2D") == null:
+		failures.append("Camera2D missing")
+
+	var grid = instance.get_node_or_null("GridMap")
+	if grid == null:
+		grid = instance.get_node_or_null("TileMap")
+	if grid == null:
+		failures.append("grid map (TileMap/GridMap) missing")
+
+	var ui = instance.get_node_or_null("UI")
+	if ui == null:
+		failures.append("UI node missing")
+
+	var ts = instance.get_node_or_null("TimeSystem")
+	if ts == null:
+		ts = instance.get_node_or_null("Time")
+	if ts == null:
+		failures.append("TimeSystem/Time node missing")
+
+	var passerbys = instance.get_node_or_null("Passerbys")
+	if passerbys == null:
+		passerbys = instance.get_node_or_null("PasserbySpawner")
+	if passerbys == null:
+		failures.append("passerbys node missing")
+
+	if not instance.has_method("save_game"):
+		failures.append("save_game() method missing")
+	if not instance.has_method("load_game"):
+		failures.append("load_game() method missing")
+	if not instance.has_method("toggle_audio"):
+		failures.append("toggle_audio() method missing")
+	if not instance.has_method("add_resident"):
+		failures.append("add_resident() method missing")
+	if not instance.has_method("get_resident_needs"):
+		failures.append("get_resident_needs() method missing")
+	if ui != null and ui.get_node_or_null("BuildMenu") == null:
+		failures.append("build menu (BuildMenu) missing")
+	if ui != null:
+		var bm = ui.get_node_or_null("BuildMenu")
+		if bm != null:
+			var zone_found: bool = false
+			var action_found: bool = false
+			# The rows sit inside a ScrollContainer, so walk the buttons recursively.
+			for c in bm.find_children("*", "Button", true, false):
+				var t: String = c.text
+				if t.find("zone_") >= 0 or t.find("Residential") >= 0 or t.find("Commercial") >= 0 or t.find("Farming") >= 0 or t.find("Clear") >= 0:
+					zone_found = true
+				if t.find("Restock") >= 0 or t.find("Sell") >= 0 or t.find("Curfew") >= 0 or t.find("Budget") >= 0 or t.find("Tech") >= 0:
+					action_found = true
+			if not zone_found:
+				failures.append("build menu missing zone entries")
+			if not action_found:
+				failures.append("build menu missing action entries")
+
+	if failures.size() > 0:
+		_fail(", ".join(failures))
+		return
+
+	# Behavior: tile placement persists across save/load.
+	var cell := Vector2i(2, 3)
+	if not grid.place_tile(cell):
+		failures.append("place_tile failed")
+	else:
+		var placed: Dictionary = grid.get_placed()
+		if not placed.has(cell):
+			failures.append("placed tile not tracked")
+		if not instance.save_game():
+			failures.append("save_game returned false")
+		else:
+			grid.load_placed_from_array([])
+			if grid.get_placed().size() != 0:
+				failures.append("in-memory clear failed")
+			if not instance.load_game():
+				failures.append("load_game returned false")
+			else:
+				if not grid.get_placed().has(cell):
+					failures.append("tile did not persist across save/load")
+
+	# Behavior: building placement persists across save/load.
+	if grid != null and grid.has_method("place_building") and grid.has_method("load_buildings_from_array"):
+		var bcell := Vector2i(6, 6)
+		if grid.place_building(bcell, "inn"):
+			if not instance.save_game():
+				failures.append("save_game failed for building check")
+			else:
+				grid.load_buildings_from_array([])
+				if grid.get_buildings().has(bcell):
+					failures.append("in-memory clear (buildings) failed")
+				if not instance.load_game():
+					failures.append("load_game failed for building check")
+				elif not grid.get_buildings().has(bcell):
+					failures.append("building did not persist across save/load")
+				elif str(grid.get_buildings()[bcell]) != "inn":
+					failures.append("building type did not persist across save/load")
+
+	# Behavior: worker assignment persists across save/load.
+	if grid != null and grid.has_method("place_building") and grid.has_method("load_buildings_from_array"):
+		var wcell := Vector2i(7, 7)
+		var wcell2 := Vector2i(8, 8)
+		if grid.place_building(wcell, "housing") and grid.place_building(wcell2, "inn"):
+			instance.population = 4
+			instance._sync_worker_assignments()
+			if instance.get_total_assigned() != 4:
+				failures.append("assigned workers wrong (expected 4)")
+			if instance.get_employed_count() != 4:
+				failures.append("employed count wrong (expected 4)")
+			if not instance.save_game():
+				failures.append("save_game failed for worker check")
+			else:
+				instance.worker_assignments.clear()
+				if not instance.load_game():
+					failures.append("load_game failed for worker check")
+				elif instance.get_employed_count() != 4:
+					failures.append("assigned workers did not persist across save/load")
+				# cleanup so later checks see a clean slate
+				grid.remove_building(wcell)
+				grid.remove_building(wcell2)
+				instance.population = 0
+				instance._sync_worker_assignments()
+
+	# Behavior: passerby becomes resident via inn visit (residency).
+	if instance.has_method("on_passerby_visited") and grid != null and grid.has_method("place_building") and passerbys != null and passerbys.has_method("spawn_one"):
+		var rcell := Vector2i(20, 8)
+		var rhouse := Vector2i(21, 8)
+		if grid.place_building(rhouse, "housing") and grid.place_building(rcell, "inn"):
+			instance.population = 0
+			instance.money = 100
+			var r_before: int = instance.population
+			var rm_before: int = instance.money
+			var rp = passerbys.spawn_one()
+			if rp != null:
+				rp.position = Vector2(rcell.x * 64 + 32, rcell.y * 64 + 32)
+				rp.grid = grid
+				rp._process(0.0)
+				rp._process(0.0)
+				if instance.population != r_before + 1:
+					failures.append("passerby did not become resident")
+				if instance.money < rm_before:
+					failures.append("residency fee not collected")
+				# persistence
+				if instance.save_game():
+					instance.population = 0
+					if instance.load_game():
+						if instance.population != 1:
+							failures.append("resident count did not persist across save/load")
+					else:
+						failures.append("load_game failed for residency check")
+				else:
+					failures.append("save_game failed for residency check")
+		# capacity limit: fill capacity, no new resident
+		instance.population = instance.get_resident_capacity()
+		var cap_before: int = instance.population
+		var rm2: int = instance.money
+		var rp2 = passerbys.spawn_one()
+		if rp2 != null:
+			rp2.position = Vector2(rcell.x * 64 + 32, rcell.y * 64 + 32)
+			rp2.grid = grid
+			rp2._process(0.0)
+			rp2._process(0.0)
+			if instance.population != cap_before:
+				failures.append("resident admitted beyond capacity")
+		# cleanup
+		grid.remove_building(rcell)
+		grid.remove_building(rhouse)
+		instance.population = 0
+
+	# Behavior: per-resident tracking (T-034).
+	if instance.has_method("add_resident") and instance.has_method("get_resident_record_count"):
+		var rc0: int = instance.get_resident_record_count()
+		var new_id: int = instance.add_resident("test")
+		if instance.get_resident_record_count() != rc0 + 1:
+			failures.append("add_resident did not increase record count")
+		if instance.has_method("get_resident_by_id"):
+			var rec: Dictionary = instance.get_resident_by_id(new_id)
+			if rec.is_empty() or int(rec.get("id", -1)) != new_id:
+				failures.append("get_resident_by_id did not return the new record")
+		if instance.has_method("assign_resident_housing"):
+			if not instance.assign_resident_housing(new_id, Vector2i(2, 3)):
+				failures.append("assign_resident_housing failed")
+		# persistence of records
+		if instance.save_game():
+			var saved_count: int = instance.get_resident_record_count()
+			instance.residents = []
+			if instance.load_game():
+				if instance.get_resident_record_count() != saved_count:
+					failures.append("resident records did not persist across save/load")
+			else:
+				failures.append("load_game failed for resident record check")
+		else:
+			failures.append("save_game failed for resident record check")
+
+	# Behavior: resident needs tracking (T-035).
+	if instance.has_method("get_resident_needs"):
+		if not (instance.get_resident_needs() is Dictionary):
+			failures.append("get_resident_needs did not return a Dictionary")
+
+	# Behavior: population depth v2 demographics (T-039).
+	if instance.has_method("get_demographics") and instance.has_method("add_resident"):
+		var dg0: Dictionary = instance.get_demographics()
+		var adults0: int = int(dg0.get("adults", 0))
+		instance.add_resident("test", "child")
+		instance.add_resident("test", "elder")
+		var dg1: Dictionary = instance.get_demographics()
+		if int(dg1.get("children", 0)) < 1 or int(dg1.get("elders", 0)) < 1:
+			failures.append("get_demographics did not count new residents")
+		# persistence of age
+		if instance.save_game():
+			instance.residents = []
+			if instance.load_game():
+				var dg2: Dictionary = instance.get_demographics()
+				if int(dg2.get("children", 0)) < 1 or int(dg2.get("elders", 0)) < 1:
+					failures.append("demographics did not persist across save/load")
+			else:
+				failures.append("load_game failed for demographics check")
+		else:
+			failures.append("save_game failed for demographics check")
+
+	# Behavior: resident entities (T-037).
+	if instance.has_method("get_resident_entity_count") and instance.has_method("spawn_resident_entity"):
+		var rec0: int = instance.get_resident_entity_count()
+		var rent: Node = instance.spawn_resident_entity(Vector2(64.0, 64.0), 2)
+		if instance.get_resident_entity_count() != rec0 + 1:
+			failures.append("spawn_resident_entity did not increase count")
+		if rent != null:
+			var px0: float = rent.position.x
+			rent._process(1.0)
+			if rent.position.x <= px0:
+				failures.append("resident entity did not move")
+		# persistence of entity count and positions
+		if instance.save_game():
+			instance.clear_resident_entities()
+			if instance.get_resident_entity_count() != 0:
+				failures.append("clear_resident_entities did not clear")
+			if instance.load_game():
+				if instance.get_resident_entity_count() < 1:
+					failures.append("resident entities did not persist across save/load")
+			else:
+				failures.append("load_game failed for resident entity check")
+		else:
+			failures.append("save_game failed for resident entity check")
+
+	# Behavior: residency v2 via town hall (T-038).
+	if instance.has_method("has_town_hall") and instance.has_method("apply_for_residency") and grid != null and grid.has_method("place_building"):
+		var th_cell := Vector2i(22, 9)
+		var th_house := Vector2i(23, 9)
+		if grid.place_building(th_house, "housing") and grid.place_building(th_cell, "town_hall"):
+			instance.population = 0
+			instance.money = 1000
+			if not instance.has_town_hall():
+				failures.append("has_town_hall false after placement")
+			if grid.has_method("is_town_hall_at") and not grid.is_town_hall_at(th_cell):
+				failures.append("is_town_hall_at false after placement")
+			var th_before: int = instance.population
+			if not instance.apply_for_residency():
+				failures.append("apply_for_residency failed with town hall and capacity")
+			elif instance.population != th_before + 1:
+				failures.append("apply_for_residency did not admit resident")
+			# no town hall: apply fails
+			grid.remove_building(th_cell)
+			if instance.apply_for_residency():
+				failures.append("apply_for_residency succeeded without town hall")
+			# cleanup
+			grid.remove_building(th_cell)
+			grid.remove_building(th_house)
+			instance.population = 0
+
+	# Behavior: values system (T-036, hexagonal).
+	if instance.has_method("get_values"):
+		var vals: Dictionary = instance.get_values()
+		if vals.size() != 6:
+			failures.append("get_values did not return 6 values")
+		for vn in ["military", "wealth", "science", "culture", "nature", "faith"]:
+			if not vals.has(vn):
+				failures.append("get_values missing " + vn)
+	if instance.has_method("get_value_complements"):
+		if instance.get_value_complements("military").size() != 2:
+			failures.append("get_value_complements wrong count")
+	if instance.has_method("get_value_opposite"):
+		if str(instance.get_value_opposite("military")) != "culture":
+			failures.append("get_value_opposite wrong")
+	if instance.has_method("set_value") and instance.has_method("get_value"):
+		instance.set_value("military", 75.0)
+		if absf(instance.get_value("military") - 75.0) > 0.001:
+			failures.append("set_value/get_value roundtrip failed")
+		instance.set_value("military", 200.0)
+		if absf(instance.get_value("military") - 100.0) > 0.001:
+			failures.append("set_value did not clamp high")
+		instance.set_value("military", 0.0)
+	if instance.has_method("get_value_harmony"):
+		instance.set_value("military", 80.0)
+		instance.set_value("culture", 80.0)
+		var h_before: float = instance.get_value_harmony()
+		instance.set_value("culture", 10.0)
+		if instance.get_value_harmony() >= h_before:
+			failures.append("opposite penalty did not reduce harmony")
+		instance.set_value("military", 0.0)
+		instance.set_value("culture", 0.0)
+	# persistence of values
+	if instance.has_method("set_value"):
+		instance.set_value("wealth", 42.0)
+		if instance.save_game():
+			instance.value_wealth = 0.0
+			if instance.load_game():
+				if absf(instance.get_value("wealth") - 42.0) > 0.001:
+					failures.append("value_wealth did not persist across save/load")
+			else:
+				failures.append("load_game failed for values check")
+		else:
+			failures.append("save_game failed for values check")
+
+	# Behavior: tech effects (heavy_plow, three_field, stone_buildings, water_mill, scales_ledgers).
+	if instance.has_method("get_farm_amount") and instance.has_method("get_residents_per_house"):
+		instance.researched = []
+		if instance.get_farm_amount() != 5:
+			failures.append("base farm amount wrong")
+		instance.researched.append("heavy_plow")
+		if instance.get_farm_amount() != 7:
+			failures.append("heavy_plow effect wrong")
+		instance.researched.append("three_field")
+		if instance.get_farm_amount() != 10:
+			failures.append("three_field effect wrong")
+		instance.researched.append("water_mill")
+		if instance.get_farm_amount() != 12:
+			failures.append("water_mill effect wrong")
+		if instance.get_residents_per_house() != 4:
+			failures.append("base residents per house wrong")
+		instance.researched.append("stone_buildings")
+		if instance.get_residents_per_house() != 6:
+			failures.append("stone_buildings effect wrong")
+		if instance.get_market_income() != 5:
+			failures.append("base market income wrong")
+		instance.researched.append("scales_ledgers")
+		if instance.get_market_income() != 7:
+			failures.append("scales_ledgers effect wrong")
+		# restore
+		instance.researched = []
+
+	# Behavior: resource alerts show in the alert bar.
+	var ui_node = instance.get_node_or_null("UI")
+	if ui_node != null and ui_node.has_method("get_alert_text"):
+		instance.town_goods = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		instance.money = 5
+		instance.happiness = 20.0
+		await process_frame
+		var atext: String = ui_node.get_alert_text()
+		if not atext.contains("Low food"):
+			failures.append("low food alert missing")
+		if not atext.contains("Low money"):
+			failures.append("low money alert missing")
+		if not atext.contains("Unhappy residents"):
+			failures.append("unhappy alert missing")
+		# resolved state clears alerts
+		instance.town_goods["food"] = 5
+		instance.money = 100
+		instance.happiness = 80.0
+		instance.town_goods["ale"] = 0
+		await process_frame
+		var atext2: String = ui_node.get_alert_text()
+		if not atext2.contains("none"):
+			failures.append("alerts did not clear (got: %s)" % atext2)
+		# restore defaults so later checks are unaffected
+		instance.town_goods["food"] = 0
+
+	# Behavior: time advances (direct _process, deterministic).
+	if ts != null:
+		var hour_before: float = ts.hour
+		ts._process(60.0)
+		if ts.hour == hour_before:
+			failures.append("time did not advance")
+		var hour_mid: float = ts.hour
+		ts.set_speed(4.0)
+		ts._process(60.0)
+		if ts.hour == hour_mid:
+			failures.append("time did not advance at 4x")
+
+	# Behavior: passerby spawns and moves.
+	if passerbys != null and passerbys.has_method("spawn_one"):
+		var before_count: int = passerbys.get_child_count()
+		var p = passerbys.spawn_one()
+		if passerbys.get_child_count() <= before_count:
+			failures.append("spawner did not create a passerby")
+		elif p != null:
+			var x_before: float = p.position.x
+			p._process(1.0)
+			if p.position.x == x_before:
+				failures.append("passerby did not move")
+
+	# Behavior: inn placement.
+	if grid != null and grid.has_method("place_building"):
+		var inn_cell := Vector2i(5, 5)
+		if not grid.place_building(inn_cell, "inn"):
+			failures.append("place_building failed")
+		else:
+			var b: Dictionary = grid.get_buildings()
+			if not b.has(inn_cell):
+				failures.append("inn not tracked")
+			if grid.place_building(inn_cell, "inn"):
+				failures.append("place_building allowed duplicate")
+
+	# Behavior: income when a passerby visits an inn.
+	if grid != null and grid.has_method("place_building") and grid.has_method("is_inn_at") and passerbys != null and passerbys.has_method("spawn_one"):
+		var income_cell := Vector2i(7, 8)
+		grid.place_building(income_cell, "inn")
+		var money_before: int = instance.money
+		var p2 = passerbys.spawn_one()
+		if p2 != null:
+			p2.position = Vector2(income_cell.x * 64 + 32, income_cell.y * 64 + 32)
+			p2.grid = grid
+			p2._process(0.0)
+			p2._process(0.0)
+			if instance.money <= money_before:
+				failures.append("income not granted on inn visit")
+			elif instance.money != money_before + 10:
+				failures.append("income granted more than once per visit")
+
+	# Behavior: pause stops movement and spawning (F-002).
+	if ts != null and passerbys != null and passerbys.has_method("spawn_one"):
+		ts.set_paused(true)
+		var p3 = passerbys.spawn_one()
+		if p3 != null:
+			var paused_x: float = p3.position.x
+			p3._process(1.0)
+			if p3.position.x != paused_x:
+				failures.append("passerby moved while paused")
+		var count_before: int = passerbys.get_child_count()
+		passerbys._process(100.0)
+		if passerbys.get_child_count() != count_before:
+			failures.append("spawner spawned while paused")
+		ts.set_paused(false)
+
+	# Behavior: inn cost gate (F-004).
+	if instance.has_method("try_place_building"):
+		var cost_cell := Vector2i(9, 8)
+		var money_pre: int = instance.money
+		if not instance.try_place_building(cost_cell, "inn"):
+			failures.append("try_place_building failed with enough money")
+		elif instance.money != money_pre - 50:
+			failures.append("inn cost not deducted")
+		instance.money = 0
+		var poor_cell := Vector2i(10, 8)
+		if instance.try_place_building(poor_cell, "inn"):
+			failures.append("inn placed without enough money")
+		elif grid.get_buildings().has(poor_cell):
+			failures.append("inn tracked after failed cost gate")
+	else:
+		failures.append("try_place_building missing")
+
+	# Behavior: budget totals, net and persistence (T-007).
+	if instance.has_method("get_budget") and grid != null and passerbys != null and passerbys.has_method("spawn_one"):
+		instance.money = 500
+		var b_before: Dictionary = instance.get_budget()
+		var inc_before: int = int(b_before.get("income", -1))
+		var exp_before: int = int(b_before.get("expenses", -1))
+		if inc_before < 0 or exp_before < 0 or not b_before.has("net"):
+			failures.append("get_budget missing keys")
+		else:
+			if not instance.try_place_building(Vector2i(12, 8), "inn"):
+				failures.append("budget check: inn placement failed")
+			var bcell := Vector2i(13, 8)
+			grid.place_building(bcell, "inn")
+			var pb = passerbys.spawn_one()
+			if pb != null:
+				pb.position = Vector2(bcell.x * 64 + 32, bcell.y * 64 + 32)
+				pb.grid = grid
+				pb._process(0.0)
+			var b_after: Dictionary = instance.get_budget()
+			var inc_after: int = int(b_after.get("income", -1))
+			var exp_after: int = int(b_after.get("expenses", -1))
+			if inc_after != inc_before + 10:
+				failures.append("budget income did not increase by 10")
+			if exp_after != exp_before + 50:
+				failures.append("budget expenses did not increase by 50")
+			if int(b_after.get("net", 0)) != inc_after - exp_after:
+				failures.append("budget net is not income minus expenses")
+			if instance.save_game():
+				instance.total_income = 0
+				instance.total_expenses = 0
+				if not instance.load_game():
+					failures.append("load_game failed for budget check")
+				else:
+					var b_loaded: Dictionary = instance.get_budget()
+					if int(b_loaded.get("income", -1)) != inc_after or int(b_loaded.get("expenses", -1)) != exp_after:
+						failures.append("budget totals did not persist across save/load")
+			else:
+				failures.append("save_game failed for budget check")
+	else:
+		failures.append("get_budget missing")
+
+	# Behavior: tech tree v1 (T-008).
+	if instance.has_method("get_techs") and instance.has_method("start_research") and ts != null:
+		var techs: Dictionary = instance.get_techs()
+		if techs.size() != 20:
+			failures.append("tech table does not have 20 techs")
+		instance.money = 1000
+		ts.set_speed(1.0)
+		ts.set_paused(false)
+		instance.researched = []
+		instance.current_research = ""
+		instance.research_hours_left = 0.0
+		if instance.start_research("no_such_tech"):
+			failures.append("start_research accepted an unknown tech")
+		if instance.start_research("three_field"):
+			failures.append("start_research ignored the prerequisite gate")
+		var exp_pre: int = instance.total_expenses
+		instance.money = 10
+		if instance.start_research("heavy_plow"):
+			failures.append("start_research ignored the money gate")
+		elif instance.current_research != "":
+			failures.append("failed research set current_research")
+		instance.money = 1000
+		if not instance.start_research("heavy_plow"):
+			failures.append("start_research failed for heavy_plow with enough money")
+		else:
+			if instance.money != 940:
+				failures.append("research cost not deducted (60)")
+			if instance.total_expenses != exp_pre + 60:
+				failures.append("research cost not added to expenses")
+			if instance.current_research != "heavy_plow":
+				failures.append("current_research not set")
+			if instance.start_research("stone_buildings"):
+				failures.append("start_research allowed a second research at the same time")
+			ts.set_paused(true)
+			instance._process(60.0)
+			if instance.research_hours_left != 12.0:
+				failures.append("research advanced while paused")
+			ts.set_paused(false)
+			instance._process(60.0)
+			if absf(instance.research_hours_left - 11.0) > 0.001:
+				failures.append("research did not advance 1 hour in 60s at 1x")
+			if instance.save_game():
+				instance.researched = []
+				instance.current_research = ""
+				instance.research_hours_left = 0.0
+				if not instance.load_game():
+					failures.append("load_game failed for tech check")
+				elif instance.current_research != "heavy_plow" or absf(instance.research_hours_left - 11.0) > 0.001:
+					failures.append("current research did not persist across save/load")
+			else:
+				failures.append("save_game failed for tech check")
+			instance._process(11.0 * 60.0)
+			if not instance.researched.has("heavy_plow") or instance.current_research != "":
+				failures.append("research did not complete after its hours")
+			var money_pre2: int = instance.money
+			if not instance.start_research("three_field"):
+				failures.append("prerequisite tech not accepted after heavy_plow completed")
+			elif instance.money != money_pre2 - 100:
+				failures.append("three_field cost not deducted (100)")
+			if instance.save_game():
+				instance.researched = []
+				instance.current_research = ""
+				if not instance.load_game():
+					failures.append("load_game failed for researched check")
+				elif not instance.researched.has("heavy_plow") or instance.current_research != "three_field":
+					failures.append("researched techs did not persist across save/load")
+			else:
+				failures.append("save_game failed for researched check")
+
+		# Behavior: tech tree v2 present-feature effects (T-010).
+		instance.researched = ["hospitality"]
+		if instance.get_income_per_visit() != 15:
+			failures.append("hospitality effect not applied (expected 15)")
+		instance.researched = ["frugal_construction"]
+		if instance.get_inn_cost() != 35:
+			failures.append("frugal_construction effect not applied (expected 35)")
+		instance.researched = ["road_improvements"]
+		if absf(instance.get_spawn_interval() - 3.0) > 0.001:
+			failures.append("road_improvements effect not applied (expected 3.0)")
+		instance.researched = []
+		if instance.get_income_per_visit() != 10 or instance.get_inn_cost() != 50 or absf(instance.get_spawn_interval() - 5.0) > 0.001:
+			failures.append("base values changed when no tech researched")
+		instance.researched = ["bookkeeping"]
+		instance.money = 1000
+		instance.current_research = ""
+		if not instance.start_research("hospitality"):
+			failures.append("discounted research did not start")
+		elif instance.money != 1000 - 60:
+			failures.append("bookkeeping did not discount research cost (expected 60)")
+		instance.current_research = ""
+		instance.researched = []
+		# Behavior: full tech tree effects (T-026).
+		instance.researched = []
+		if absf(instance.get_farm_interval() - 60.0) > 0.001:
+			failures.append("base farm interval wrong")
+		if instance.get_housing_cost() != 80 or instance.get_farm_cost() != 70 or instance.get_restock_amount() != 5:
+			failures.append("base building/restock costs wrong")
+		if instance.get_court_fine() != 6 or absf(instance.get_court_crime_reduction() - 5.0) > 0.001:
+			failures.append("base court values wrong")
+		if absf(instance.get_research_speed_multiplier() - 1.0) > 0.001:
+			failures.append("base research speed wrong")
+		if instance.get_outside_sell_price_ale() != 6 or instance.get_outside_sell_price_food() != 5:
+			failures.append("base export prices wrong")
+		instance.researched = ["horse_collar"]
+		if absf(instance.get_farm_interval() - 45.0) > 0.001:
+			failures.append("horse_collar effect wrong")
+		instance.researched = ["crop_rotation"]
+		if (instance.get_farm_amount() - 5) != 4:
+			failures.append("crop_rotation effect wrong")
+		instance.researched = ["windmill"]
+		if (instance.get_farm_amount() - 5) != 3:
+			failures.append("windmill effect wrong")
+		instance.researched = ["stone_walls"]
+		if instance.get_housing_cost() != 60:
+			failures.append("stone_walls effect wrong")
+		instance.researched = ["forge_improvements"]
+		if instance.get_farm_cost() != 55:
+			failures.append("forge_improvements effect wrong")
+		instance.researched = ["brewing"]
+		if instance.get_restock_amount() != 7:
+			failures.append("brewing effect wrong")
+		instance.researched = ["banking"]
+		if instance.get_outside_sell_price_ale() != 7 or instance.get_outside_sell_price_food() != 6:
+			failures.append("banking effect wrong")
+		instance.researched = ["guilds"]
+		if instance.get_tavern_income() != 23:
+			failures.append("guilds effect wrong")
+		instance.researched = ["courts"]
+		if instance.get_court_fine() != 8 or absf(instance.get_court_crime_reduction() - 7.0) > 0.001:
+			failures.append("courts effect wrong")
+		instance.researched = ["schools"]
+		if absf(instance.get_research_speed_multiplier() - 1.25) > 0.001:
+			failures.append("schools effect wrong")
+		instance.current_research = "heavy_plow"
+		instance.research_hours_left = 12.0
+		instance.money = 1000
+		ts.set_paused(false)
+		ts.set_speed(1.0)
+		instance._process(60.0)
+		if absf(instance.research_hours_left - 10.75) > 0.001:
+			failures.append("schools did not speed research (got %f)" % instance.research_hours_left)
+		instance.current_research = ""
+		instance.research_hours_left = 0.0
+		instance.researched = []
+	else:
+		failures.append("tech tree API missing")
+
+	# Behavior: zoning (T-011).
+	if grid != null and grid.has_method("set_zone") and grid.has_method("get_zone") and grid.has_method("get_zones"):
+		var zcell1 := Vector2i(1, 1)
+		var zcell2 := Vector2i(2, 1)
+		var zcell3 := Vector2i(3, 1)
+		grid.set_zone(zcell1, "residential")
+		grid.set_zone(zcell2, "commercial")
+		grid.set_zone(zcell3, "farming")
+		if grid.get_zone(zcell1) != "residential":
+			failures.append("residential zone not stored")
+		if grid.get_zone(zcell2) != "commercial":
+			failures.append("commercial zone not stored")
+		if grid.get_zone(zcell3) != "farming":
+			failures.append("farming zone not stored")
+		var zclear := Vector2i(4, 1)
+		grid.set_zone(zclear, "residential")
+		grid.set_zone(zclear, "")
+		if grid.get_zone(zclear) != "":
+			failures.append("zone clear did not erase")
+		if instance.save_game():
+			grid.zones.clear()
+			if not instance.load_game():
+				failures.append("load_game failed for zone check")
+			elif grid.get_zone(zcell1) != "residential" or grid.get_zone(zcell2) != "commercial" or grid.get_zone(zcell3) != "farming":
+				failures.append("zones did not persist across save/load")
+		else:
+			failures.append("save_game failed for zone check")
+	else:
+		failures.append("zoning API missing")
+
+	# Behavior: inn goods and stock (T-012).
+	if instance.has_method("restock_inn"):
+		instance.money = 500
+		instance.town_goods["ale"] = 0
+		instance.town_goods["food"] = 0
+		var stock_pre_money: int = instance.money
+		if not instance.restock_inn():
+			failures.append("restock_inn failed with enough money")
+		elif instance.money != stock_pre_money - 20:
+			failures.append("restock cost not deducted (20)")
+		elif instance.get_good_stock("ale") != 5 or instance.get_good_stock("food") != 5:
+			failures.append("restock did not add 5 to each stock")
+		instance.money = 0
+		if instance.restock_inn():
+			failures.append("restock allowed without money")
+		instance.money = 500
+		# visit with stock grants bonus
+		if grid != null and grid.has_method("place_building"):
+			var scell := Vector2i(20, 8)
+			grid.place_building(scell, "inn")
+			instance.town_goods["ale"] = 1
+			instance.town_goods["food"] = 1
+			var m_before: int = instance.money
+			var pb = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
+			if pb != null:
+				pb.position = Vector2(scell.x * 64 + 32, scell.y * 64 + 32)
+				pb.grid = grid
+				pb._process(0.0)
+				pb._process(0.0)
+				var expected: int = instance.get_income_per_visit() + 5
+				if instance.money != m_before + expected:
+					failures.append("stocked visit did not grant bonus (expected %d)" % expected)
+				if instance.get_good_stock("ale") != 0 or instance.get_good_stock("food") != 0:
+					failures.append("stock not consumed on visit")
+		# visit without stock grants base only
+		instance.town_goods["ale"] = 0
+		instance.town_goods["food"] = 0
+		var m_before2: int = instance.money
+		if grid != null:
+			var scell2 := Vector2i(21, 8)
+			grid.place_building(scell2, "inn")
+			var pb2 = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
+			if pb2 != null:
+				pb2.position = Vector2(scell2.x * 64 + 32, scell2.y * 64 + 32)
+				pb2.grid = grid
+				pb2._process(0.0)
+				pb2._process(0.0)
+				if instance.money != m_before2 + instance.get_income_per_visit():
+					failures.append("unstocked visit did not grant base income only")
+		# save/load stock
+		instance.town_goods["ale"] = 3
+		instance.town_goods["food"] = 4
+		if instance.save_game():
+			instance.town_goods["ale"] = 0
+			instance.town_goods["food"] = 0
+			if not instance.load_game():
+				failures.append("load_game failed for stock check")
+			elif instance.get_good_stock("ale") != 3 or instance.get_good_stock("food") != 4:
+				failures.append("stock did not persist across save/load")
+		else:
+			failures.append("save_game failed for stock check")
+		instance.town_goods["ale"] = 0
+		instance.town_goods["food"] = 0
+	else:
+		failures.append("restock_inn missing")
+
+	# Behavior: taverns (T-013).
+	if instance.has_method("on_tavern_visited") and grid != null and grid.has_method("place_building"):
+		var tcell := Vector2i(22, 8)
+		if not grid.place_building(tcell, "tavern"):
+			failures.append("tavern placement failed")
+		else:
+			if not grid.is_tavern_at(tcell):
+				failures.append("tavern not tracked")
+			instance.money = 500
+			instance.town_goods["ale"] = 0
+			instance.town_goods["food"] = 0
+			var tm_before: int = instance.money
+			var tp = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
+			if tp != null:
+				tp.position = Vector2(tcell.x * 64 + 32, tcell.y * 64 + 32)
+				tp.grid = grid
+				tp._process(0.0)
+				tp._process(0.0)
+				var expected_t: int = instance.get_tavern_income()
+				if instance.money != tm_before + expected_t:
+					failures.append("tavern visit did not grant income (expected %d)" % expected_t)
+			# stocked tavern visit grants bonus
+			instance.town_goods["ale"] = 1
+			instance.town_goods["food"] = 1
+			var tm_before2: int = instance.money
+			var tp2 = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
+			if tp2 != null:
+				var tcell2 := Vector2i(23, 8)
+				grid.place_building(tcell2, "tavern")
+				tp2.position = Vector2(tcell2.x * 64 + 32, tcell2.y * 64 + 32)
+				tp2.grid = grid
+				tp2._process(0.0)
+				tp2._process(0.0)
+				var expected_t2: int = instance.get_tavern_income() + 10
+				if instance.money != tm_before2 + expected_t2:
+					failures.append("stocked tavern visit did not grant bonus (expected %d)" % expected_t2)
+		# tech boost
+		instance.researched = ["tavern_keeping"]
+		if instance.get_tavern_income() != 25:
+			failures.append("tavern_keeping tech did not boost income (expected 25)")
+		instance.researched = []
+
+	# Behavior: market (T-015).
+	if instance.has_method("on_market_visited") and grid != null and grid.has_method("place_building"):
+		var mcell := Vector2i(16, 8)
+		if not grid.place_building(mcell, "market"):
+			failures.append("market placement failed")
+		else:
+			if not grid.is_market_at(mcell):
+				failures.append("market not tracked")
+			instance.money = 1000
+			var market_before: int = instance.money
+			var mp = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
+			if mp != null:
+				mp.position = Vector2(mcell.x * 64 + 32, mcell.y * 64 + 32)
+				mp.grid = grid
+				mp._process(0.0)
+				mp._process(0.0)
+				if instance.money != market_before + instance.get_market_income():
+					failures.append("market visit did not grant income")
+		# buy/sell methods
+		instance.market_ale_stock = 3
+		instance.town_goods["ale"] = 0
+		instance.money = 100
+		if not instance.buy_ale(1):
+			failures.append("buy_ale failed")
+		else:
+			if instance.get_good_stock("ale") != 1 or instance.market_ale_stock != 2:
+				failures.append("buy_ale did not move stock")
+		instance.town_goods["ale"] = 1
+		instance.market_ale_stock = 0
+		instance.money = 0
+		if not instance.sell_ale(1):
+			failures.append("sell_ale failed")
+		else:
+			if instance.get_good_stock("ale") != 0 or instance.market_ale_stock != 1:
+				failures.append("sell_ale did not move stock")
+		# caravan supply: advance timer
+		instance.market_ale_stock = 0
+		instance.market_food_stock = 0
+		instance.caravan_timer = 29.0
+		var time_sys = instance._get_time() if instance.has_method("_get_time") else null
+		if time_sys != null:
+			time_sys.paused = false
+			time_sys.speed = 1.0
+		instance._process(2.0)
+		if instance.market_ale_stock != 5 or instance.market_food_stock != 5:
+			failures.append("caravan supply did not add stock")
+
+		# Behavior: housing and residents (T-016).
+	if instance.has_method("get_resident_count") and grid != null and grid.has_method("place_building"):
+		var hcell := Vector2i(14, 8)
+		if not grid.place_building(hcell, "housing"):
+			failures.append("housing placement failed")
+		else:
+			if not grid.is_housing_at(hcell):
+				failures.append("housing not tracked")
+			if instance.get_housing_count() < 1:
+				failures.append("housing count wrong")
+			if instance.get_resident_count() != 0:
+				failures.append("resident count wrong (expected 0)")
+			if instance.get_resident_capacity() != 4:
+				failures.append("resident capacity wrong (expected 4)")
+		# employment: no businesses => all unemployed
+		# with existing businesses, residents are employed
+		if instance.get_employed_count() != instance.get_resident_count():
+			failures.append("employed count wrong (expected all residents)")
+		if instance.get_unemployed_count() != 0:
+			failures.append("unemployed count wrong (expected 0)")
+		# consumption timer
+		instance.population = 4
+		instance.town_goods["ale"] = 10
+		instance.town_goods["food"] = 10
+		instance.happiness = 50.0
+		instance.money = 0
+		instance.consumption_timer = 59.0
+		var time_sys = instance._get_time() if instance.has_method("_get_time") else null
+		if time_sys != null:
+			time_sys.paused = false
+			time_sys.speed = 1.0
+		instance._process(2.0)
+		if instance.get_good_stock("ale") >= 10 or instance.get_good_stock("food") >= 10:
+			failures.append("consumption did not drain stock")
+
+	# Behavior: farm building (T-017).
+	if instance.has_method("get_farm_count") and grid != null and grid.has_method("place_building"):
+		var fcell := Vector2i(15, 8)
+		if not grid.place_building(fcell, "farm"):
+			failures.append("farm placement failed")
+		else:
+			if not grid.is_farm_at(fcell):
+				failures.append("farm not tracked")
+			if instance.get_farm_count() < 1:
+				failures.append("farm count wrong")
+		# cost gate
+		if instance.has_method("try_place_building"):
+			instance.money = 500
+			var fm_pre: int = instance.money
+			var fcell2 := Vector2i(17, 8)
+			if not instance.try_place_building(fcell2, "farm"):
+				failures.append("farm try_place failed with enough money")
+			elif instance.money != fm_pre - 70:
+				failures.append("farm cost not deducted (70)")
+			instance.money = 0
+			var fcell3 := Vector2i(24, 8)
+			if instance.try_place_building(fcell3, "farm"):
+				failures.append("farm placed without money")
+		# production timer: the farm now runs on the generic business tick.
+		instance.town_goods["grain"] = 0
+		instance.population = 0
+		instance.consumption_timer = 0.0
+		instance.business_timers.clear()
+		instance.business_timers[fcell] = instance.get_farm_interval() - 1.0
+		instance.business_timers[Vector2i(17, 8)] = instance.get_farm_interval() - 1.0
+		var time_sys = instance._get_time() if instance.has_method("_get_time") else null
+		if time_sys != null:
+			time_sys.paused = false
+			time_sys.speed = 1.0
+		instance._process(2.0)
+		if instance.get_farm_stock_total() < 5:
+			failures.append("farm did not produce grain through the generic tick")
+		# save/load grain into town_goods
+		instance.town_goods["grain"] = 7
+		if instance.save_game():
+			instance.town_goods["grain"] = 0
+			if not instance.load_game():
+				failures.append("load_game failed for farm stock check")
+			elif instance.get_farm_stock_total() != 7:
+				failures.append("grain did not persist across save/load")
+		else:
+			failures.append("save_game failed for farm stock check")
+		instance.town_goods["grain"] = 0
+
+	# Behavior: town interconnection model (T-030): registry, cap, generic tick, brewery, save/load.
+	if instance.has_method("get_good_stock") and instance.has_method("add_good") and instance.has_method("take_good"):
+		for good in ["grain", "ale", "food", "ore", "tools"]:
+			if not instance.GOODS.has(good):
+				failures.append("goods registry missing %s" % good)
+		if not instance.GOODS["grain"].has("name") or not instance.GOODS["grain"].has("price") or not instance.GOODS["grain"].has("category"):
+			failures.append("good definition incomplete")
+		instance.town_goods["grain"] = 0
+		if instance.add_good("grain", 5) != 5 or instance.get_good_stock("grain") != 5:
+			failures.append("add_good did not add 5 grain")
+		if instance.add_good("grain", 100) != instance.GOOD_STOCK_CAP - 5:
+			failures.append("add_good did not stop at the stock cap")
+		if instance.get_good_stock("grain") != instance.GOOD_STOCK_CAP:
+			failures.append("good stock above the cap")
+		if instance.take_good("grain", 100) != instance.GOOD_STOCK_CAP or instance.get_good_stock("grain") != 0:
+			failures.append("take_good did not stop at 0")
+		if instance.take_good("grain", 1) != 0 or instance.get_good_stock("grain") != 0:
+			failures.append("take_good moved stock below 0")
+		if instance.get_business_def("farm").is_empty() or instance.get_business_def("brewery").is_empty():
+			failures.append("business defs missing farm or brewery")
+		if not instance.get_business_def("inn").is_empty():
+			failures.append("undefined business type returned a definition")
+		var bcell := Vector2i(10, 10)
+		var gcell_b := Vector2i(11, 10)
+		grid.remove_building(bcell)
+		grid.remove_building(gcell_b)
+		if grid.place_building(bcell, "brewery"):
+			instance.population = 0
+			instance.consumption_timer = 0.0
+			instance.town_goods["grain"] = 3
+			instance.town_goods["ale"] = 0
+			instance.money = 100
+			instance.business_timers.clear()
+			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
+			var bexp_before: int = instance.total_expenses
+			var time_sys_b = instance._get_time()
+			if time_sys_b != null:
+				time_sys_b.set_paused(false)
+				time_sys_b.set_speed(1.0)
+			instance._process(2.0)
+			if instance.get_good_stock("ale") != 1:
+				failures.append("brewery did not turn 3 grain into 1 ale (got %d)" % instance.get_good_stock("ale"))
+			if instance.get_good_stock("grain") != 0:
+				failures.append("brewery did not take 3 grain")
+			if instance.money != 100 - instance.BREWERY_UPKEEP:
+				failures.append("brewery did not pay upkeep")
+			if instance.total_expenses != bexp_before + instance.BREWERY_UPKEEP:
+				failures.append("brewery upkeep not booked as an expense")
+			# No grain: no ale, no upkeep.
+			var ale_before: int = instance.get_good_stock("ale")
+			var money_before_b: int = instance.money
+			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
+			instance._process(2.0)
+			if instance.get_good_stock("ale") != ale_before:
+				failures.append("brewery produced without grain")
+			if instance.money != money_before_b:
+				failures.append("brewery paid upkeep without grain")
+			# Output cap blocks production and keeps the grain.
+			instance.town_goods["grain"] = 3
+			instance.town_goods["ale"] = instance.GOOD_STOCK_CAP
+			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
+			instance._process(2.0)
+			if instance.get_good_stock("grain") != 3:
+				failures.append("brewery consumed grain with the ale stock full")
+			if instance.get_good_stock("ale") != instance.GOOD_STOCK_CAP:
+				failures.append("ale stock above the cap")
+			# Pause stops the business tick.
+			instance.town_goods["grain"] = 3
+			instance.town_goods["ale"] = 0
+			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
+			if time_sys_b != null:
+				time_sys_b.set_paused(true)
+			instance._process(10.0)
+			if instance.get_good_stock("ale") != 0:
+				failures.append("brewery produced while paused")
+			if time_sys_b != null:
+				time_sys_b.set_paused(false)
+			# Save/load town goods and business timers.
+			instance.town_goods["grain"] = 7
+			instance.town_goods["ale"] = 2
+			instance.business_timers[bcell] = 12.5
+			if instance.save_game():
+				instance.town_goods["grain"] = 0
+				instance.town_goods["ale"] = 0
+				instance.business_timers.clear()
+				if not instance.load_game():
+					failures.append("load_game failed for town goods check")
+				elif instance.get_good_stock("grain") != 7 or instance.get_good_stock("ale") != 2:
+					failures.append("town goods did not persist across save/load")
+				elif absf(float(instance.business_timers.get(bcell, 0.0)) - 12.5) > 0.001:
+					failures.append("business timers did not persist across save/load")
+			else:
+				failures.append("save_game failed for town goods check")
+			grid.remove_building(bcell)
+			instance.business_timers.clear()
+			instance.town_goods["grain"] = 0
+			instance.town_goods["ale"] = 0
+		else:
+			failures.append("brewery placement failed")
+	else:
+		failures.append("town goods API missing")
+
+	# Behavior: counting house (feat/counting-house).
+	if instance.has_method("get_building_count") and grid != null and grid.has_method("place_building"):
+		var ccell := Vector2i(13, 9)
+		if not grid.place_building(ccell, "counting_house"):
+			failures.append("counting house placement failed")
+		else:
+			if not grid.get_buildings().has(ccell):
+				failures.append("counting house not tracked")
+		# cost gate
+		if instance.has_method("try_place_building"):
+			instance.money = 500
+			var cpre: int = instance.money
+			var ccell2 := Vector2i(14, 9)
+			if not instance.try_place_building(ccell2, "counting_house"):
+				failures.append("counting house try_place failed with enough money")
+			elif instance.money != cpre - 120:
+				failures.append("counting house cost not deducted (120)")
+			instance.money = 0
+			var ccell3 := Vector2i(15, 9)
+			if instance.try_place_building(ccell3, "counting_house"):
+				failures.append("counting house placed without money")
+		# income timer
+		instance.money = 0
+		instance.total_income = 0
+		instance.tax_timer = 59.0
+		var time_sys = instance._get_time() if instance.has_method("_get_time") else null
+		if time_sys != null:
+			time_sys.paused = false
+			time_sys.speed = 1.0
+		instance._process(2.0)
+		if instance.money < 8:
+			failures.append("counting house did not collect tax (expected >=8)")
+		# save/load timer
+		instance.tax_timer = 30.0
+		if instance.save_game():
+			instance.tax_timer = 0.0
+			if not instance.load_game():
+				failures.append("load_game failed for counting house timer check")
+			elif absf(instance.tax_timer - 30.0) > 0.001:
+				failures.append("tax_timer did not persist across save/load")
+		else:
+			failures.append("save_game failed for counting house timer check")
+		instance.tax_timer = 0.0
+		instance.money = 100
+
+	# Behavior: needs and wants (T-014): partial bonus and happiness.
+	if instance.has_method("on_passerby_visited"):
+		instance.population = instance.get_resident_capacity()
+		instance.town_goods["ale"] = 1
+		instance.town_goods["food"] = 0
+		instance.happiness = 50.0
+		var pm_before: int = instance.money
+		var pp = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
+		if pp != null:
+			var pcell := Vector2i(18, 8)
+			grid.place_building(pcell, "inn")
+			pp.position = Vector2(pcell.x * 64 + 32, pcell.y * 64 + 32)
+			pp.grid = grid
+			pp._process(0.0)
+			pp._process(0.0)
+			if instance.money != pm_before + instance.get_income_per_visit() + 2:
+				failures.append("partial bonus (one stock) wrong for inn")
+		# happiness unchanged on partial
+		if absf(instance.happiness - 50.0) > 0.001:
+			failures.append("happiness changed on partial visit")
+		# no stock: base only, happiness down
+		instance.town_goods["ale"] = 0
+		instance.town_goods["food"] = 0
+		instance.happiness = 50.0
+		var pm_before2: int = instance.money
+		var pp2 = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
+		if pp2 != null:
+			var pcell2 := Vector2i(19, 8)
+			grid.place_building(pcell2, "inn")
+			pp2.position = Vector2(pcell2.x * 64 + 32, pcell2.y * 64 + 32)
+			pp2.grid = grid
+			pp2._process(0.0)
+			pp2._process(0.0)
+			if instance.money != pm_before2 + instance.get_income_per_visit():
+				failures.append("base-only visit wrong")
+			if absf(instance.happiness - 49.0) > 0.001:
+				failures.append("happiness did not fall on unstocked visit")
+
+	# Behavior: production chains (farm -> market, farm -> tavern bonus).
+	if instance.has_method("sell_produce"):
+		instance.town_goods["grain"] = 5
+		instance.market_food_stock = 0
+		instance.money = 0
+		if instance.sell_produce(2):
+			if instance.get_farm_stock_total() != 3:
+				failures.append("sell_produce did not reduce farm_stock")
+			if instance.market_food_stock != 2:
+				failures.append("sell_produce did not increase market stock")
+			if instance.money != 2:
+				failures.append("sell_produce did not grant money")
+		else:
+			failures.append("sell_produce failed")
+		instance.town_goods["grain"] = 0
+		instance.market_food_stock = 0
+	if instance.has_method("on_tavern_visited") and passerbys != null and passerbys.has_method("spawn_one") and grid != null:
+		var tcell := Vector2i(22, 8)
+		grid.place_building(tcell, "tavern")
+		instance.town_goods["grain"] = 5
+		instance.town_goods["ale"] = 0
+		instance.town_goods["food"] = 0
+		var tm_before: int = instance.money
+		var tp = passerbys.spawn_one()
+		if tp != null:
+			tp.position = Vector2(tcell.x * 64 + 32, tcell.y * 64 + 32)
+			tp.grid = grid
+			tp._process(0.0)
+			tp._process(0.0)
+			var expected_tavern: int = instance.get_tavern_income() + instance.TAVERN_FARM_BONUS
+			if instance.money != tm_before + expected_tavern:
+				failures.append("tavern farm bonus wrong")
+			if instance.get_good_stock("grain") != 4:
+				failures.append("tavern farm bonus did not consume 1 grain")
+		grid.remove_building(tcell)
+		instance.town_goods["grain"] = 0
+
+	# Behavior: save slots and autosave.
+	if instance.has_method("save_game") and instance.has_method("load_game"):
+		instance.money = 10
+		if instance.save_game(0):
+			instance.money = 20
+			if instance.save_game(1):
+				instance.money = 0
+				if instance.load_game(0) and instance.money != 10:
+					failures.append("slot 0 did not load saved money")
+				if instance.load_game(1) and instance.money != 20:
+					failures.append("slot 1 did not load saved money")
+			else:
+				failures.append("save_game(1) failed")
+		else:
+			failures.append("save_game(0) failed")
+		# autosave timer triggers a save
+		instance.current_slot = 0
+		instance.autosave_timer = 119.0
+		var time_sys = instance._get_time() if instance.has_method("_get_time") else null
+		if time_sys != null:
+			time_sys.paused = false
+			time_sys.speed = 1.0
+		instance._process(2.0)
+		if instance.autosave_timer > 5.0:
+			failures.append("autosave timer did not reset")
+	# restore money
+	instance.money = 100
+
+	# Behavior: UI reflects state, including budget view (T-007).
+	if ui != null:
+		ui._process(0.0)
+		var lbl = ui.get("lbl_date")
+		if lbl == null or str(lbl.text).find("Day") == -1:
+			failures.append("UI date label not updated")
+		if ui.get_child_count() == 0:
+			failures.append("UI has no children")
+		var lbl_pop = ui.get("lbl_pop")
+		if lbl_pop == null or str(lbl_pop.text).find("Population:") == -1:
+			failures.append("UI population label missing")
+		var lbl_happy = ui.get("lbl_happy")
+		if lbl_happy == null or str(lbl_happy.text).find("Happiness:") == -1:
+			failures.append("UI happiness label missing")
+		if not ui.has_method("toggle_budget"):
+			failures.append("toggle_budget missing")
+		else:
+			var panel = ui.get("budget_panel")
+			if panel == null:
+				failures.append("budget panel missing")
+			else:
+				var b_cur: Dictionary = instance.get_budget()
+				ui.toggle_budget()
+				ui._process(0.0)
+				if not panel.visible:
+					failures.append("budget panel did not open")
+				var bi = ui.get("lbl_budget_income")
+				var be = ui.get("lbl_budget_expenses")
+				var bn = ui.get("lbl_budget_net")
+				if bi == null or bi.text != "Income: %d" % int(b_cur["income"]):
+					failures.append("budget income label not updated")
+				if be == null or be.text != "Expenses: %d" % int(b_cur["expenses"]):
+					failures.append("budget expenses label not updated")
+				if bn == null or bn.text != "Net: %d" % int(b_cur["net"]):
+					failures.append("budget net label not updated")
+				ui.toggle_budget()
+				if panel.visible:
+					failures.append("budget panel did not close")
+		if not ui.has_method("toggle_tech"):
+			failures.append("toggle_tech missing")
+		else:
+			var tpanel = ui.get("tech_panel")
+			if tpanel == null:
+				failures.append("tech panel missing")
+			else:
+				ui.toggle_tech()
+				ui._process(0.0)
+				if not tpanel.visible:
+					failures.append("tech panel did not open")
+				var lbl_techs = ui.get("lbl_techs")
+				if lbl_techs == null or lbl_techs.size() != 20:
+					failures.append("tech panel does not list 20 techs")
+				elif str(lbl_techs["heavy_plow"].text).find("Heavy Plow") == -1:
+					failures.append("tech label missing Heavy Plow")
+				ui.toggle_tech()
+				if tpanel.visible:
+					failures.append("tech panel did not close")
+
+		# UI key handlers (F-007, F-010): send real key events, not direct calls.
+		if ui.has_method("_unhandled_input"):
+			var key_b_open := InputEventKey.new()
+			key_b_open.keycode = KEY_B
+			key_b_open.pressed = true
+			key_b_open.echo = false
+			ui._unhandled_input(key_b_open)
+			ui._process(0.0)
+			var bp = ui.get("budget_panel")
+			if bp == null or not bp.visible:
+				failures.append("KEY_B did not open budget panel")
+			var key_b_close := InputEventKey.new()
+			key_b_close.keycode = KEY_B
+			key_b_close.pressed = true
+			key_b_close.echo = false
+			ui._unhandled_input(key_b_close)
+			ui._process(0.0)
+			if bp != null and bp.visible:
+				failures.append("KEY_B did not close budget panel")
+			var key_t_open := InputEventKey.new()
+			key_t_open.keycode = KEY_T
+			key_t_open.pressed = true
+			key_t_open.echo = false
+			ui._unhandled_input(key_t_open)
+			ui._process(0.0)
+			var tp = ui.get("tech_panel")
+			if tp == null or not tp.visible:
+				failures.append("KEY_T did not open tech panel")
+
+		# Research button press (F-010): press a real button, not start_research directly.
+		var btns = ui.get("btn_techs")
+		if btns != null and btns.has("heavy_plow"):
+			instance.money = 1000
+			instance.researched = []
+			instance.current_research = ""
+			instance.research_hours_left = 0.0
+			ui._process(0.0)
+			var rbtn = btns["heavy_plow"]
+			rbtn.pressed.emit()
+			ui._process(0.0)
+			if instance.current_research != "heavy_plow":
+				failures.append("Research button did not start research")
+
+	# Behavior: external economy (T-019) - outside prices, import/export, caravan, market days.
+	if instance.has_method("import_ale") and instance.has_method("export_ale") and instance.has_method("import_food") and instance.has_method("export_food"):
+		# outside price constants
+		if instance.OUTSIDE_BUY_PRICE_ALE != 3 or instance.OUTSIDE_SELL_PRICE_ALE != 6:
+			failures.append("outside ale prices wrong")
+		if instance.OUTSIDE_BUY_PRICE_FOOD != 2 or instance.OUTSIDE_SELL_PRICE_FOOD != 5:
+			failures.append("outside food prices wrong")
+		# import requires caravan present
+		instance.caravan_present = false
+		instance.market_ale_stock = 0
+		instance.money = 100
+		if instance.import_ale(1):
+			failures.append("import_ale succeeded without caravan")
+		# caravan arrival enables trade
+		instance.on_caravan_arrived()
+		if not instance.is_caravan_present():
+			failures.append("on_caravan_arrived did not set caravan_present")
+		# import ale
+		instance.market_ale_stock = 0
+		instance.money = 100
+		if not instance.import_ale(2):
+			failures.append("import_ale failed with caravan present")
+		elif instance.market_ale_stock != 2 or instance.money != 100 - 6:
+			failures.append("import_ale did not update stock and money")
+		# export ale
+		instance.market_ale_stock = 3
+		instance.money = 0
+		if not instance.export_ale(2):
+			failures.append("export_ale failed")
+		elif instance.market_ale_stock != 1 or instance.money != 12:
+			failures.append("export_ale did not update stock and money")
+		# import food
+		instance.market_food_stock = 0
+		instance.money = 100
+		if not instance.import_food(1):
+			failures.append("import_food failed")
+		elif instance.market_food_stock != 1 or instance.money != 98:
+			failures.append("import_food did not update stock and money")
+		# export food
+		instance.market_food_stock = 2
+		instance.money = 0
+		if not instance.export_food(1):
+			failures.append("export_food failed")
+		elif instance.market_food_stock != 1 or instance.money != 5:
+			failures.append("export_food did not update stock and money")
+		# caravan presence expires
+		instance.caravan_present = true
+		instance.caravan_visit_timer = 0.1
+		instance.caravan_arrival_timer = 0.0
+		var ts3 = instance._get_time()
+		if ts3 != null:
+			ts3.paused = false
+			ts3.speed = 1.0
+		instance._process(0.2)
+		if instance.is_caravan_present():
+			failures.append("caravan presence did not expire")
+		# market day derived from day
+		if instance.has_method("is_market_day"):
+			var ts2 = instance._get_time()
+			if ts2 != null:
+				ts2.day = 7
+				ts2.hour = 8.0
+				ts2.paused = false
+				ts2.speed = 1.0
+				instance.last_market_day = 0
+				instance.market_day_active = false
+				instance._process(0.1)
+				if not instance.is_market_day():
+					failures.append("market day did not activate on day 7")
+				# stall fee collected
+				# spawn interval halved on market day
+				if instance.get_spawn_interval() > 2.6:
+					failures.append("market day did not halve spawn interval")
+				# day 8 clears market day
+				ts2.day = 8
+				instance._process(0.1)
+				if instance.is_market_day():
+					failures.append("market day did not clear on day 8")
+		# save/load external economy state
+		instance.caravan_present = true
+		instance.caravan_visit_timer = 7.5
+		instance.caravan_arrival_timer = 12.0
+		instance.market_day_active = true
+		instance.last_market_day = 7
+		if instance.save_game():
+			instance.caravan_present = false
+			instance.caravan_visit_timer = 0.0
+			instance.caravan_arrival_timer = 0.0
+			instance.market_day_active = false
+			instance.last_market_day = 0
+			if not instance.load_game():
+				failures.append("load_game failed for external economy check")
+			elif not instance.is_caravan_present() or absf(instance.caravan_visit_timer - 7.5) > 0.001 or absf(instance.caravan_arrival_timer - 12.0) > 0.001 or not instance.is_market_day() or instance.last_market_day != 7:
+				failures.append("external economy state did not persist across save/load")
+		else:
+			failures.append("save_game failed for external economy check")
+		# restore
+		instance.caravan_present = false
+		instance.market_day_active = false
+		instance.last_market_day = 0
+
+	# Behavior: developer tools (T-020) - debug mode, dashboard, god mode.
+	if instance.has_method("toggle_debug") and instance.has_method("is_debug_mode"):
+		instance.debug_mode = false
+		if instance.is_debug_mode():
+			failures.append("debug_mode default not false")
+		instance.toggle_debug()
+		if not instance.is_debug_mode():
+			failures.append("toggle_debug did not flip debug_mode")
+		instance.toggle_debug()
+		if instance.is_debug_mode():
+			failures.append("toggle_debug did not flip back")
+		# grant_money
+		if instance.has_method("grant_money"):
+			instance.money = 0
+			instance.grant_money(100)
+			if instance.money != 100:
+				failures.append("grant_money did not add money")
+		# god mode free placement
+		if instance.has_method("toggle_god") and instance.has_method("is_god_mode") and grid != null and grid.has_method("place_building"):
+			instance.god_mode = false
+			instance.money = 0
+			instance.toggle_god()
+			if not instance.is_god_mode():
+				failures.append("toggle_god did not flip god_mode")
+			var gcell := Vector2i(23, 15)
+			var money_before: int = instance.money
+			if not instance.try_place_building(gcell, "inn"):
+				failures.append("god mode placement failed without money")
+			elif instance.money != money_before:
+				failures.append("god mode deducted money on placement")
+			instance.god_mode = false
+			grid.remove_building(gcell)
+	# UI developer tools checks.
+	if ui != null:
+		if ui.has_method("toggle_debug"):
+			var do_before: bool = false
+			if instance != null and instance.has_method("is_debug_mode"):
+				do_before = instance.is_debug_mode()
+			ui.toggle_debug()
+			if instance != null and instance.has_method("is_debug_mode"):
+				if instance.is_debug_mode() == do_before:
+					failures.append("UI toggle_debug did not flip debug_mode")
+			ui.toggle_debug()
+		if ui.get("debug_overlay") == null:
+			failures.append("debug_overlay missing")
+		if ui.get("dashboard_panel") == null:
+			failures.append("dashboard_panel missing")
+		if not ui.has_method("toggle_dashboard"):
+			failures.append("toggle_dashboard missing")
+		else:
+			var dp = ui.get("dashboard_panel")
+			ui.toggle_dashboard()
+			ui._process(0.0)
+			if dp == null or not dp.visible:
+				failures.append("dashboard panel did not open")
+			ui.toggle_dashboard()
+			if dp != null and dp.visible:
+				failures.append("dashboard panel did not close")
+		# key handlers
+		if ui.has_method("_unhandled_input"):
+			var key_f1 := InputEventKey.new()
+			key_f1.keycode = KEY_F1
+			key_f1.pressed = true
+			key_f1.echo = false
+			ui._unhandled_input(key_f1)
+			ui._process(0.0)
+			var do_after: bool = false
+			if instance != null and instance.has_method("is_debug_mode"):
+				do_after = instance.is_debug_mode()
+			if not do_after:
+				failures.append("KEY_F1 did not enable debug mode")
+			# reset
+			ui.toggle_debug()
+		var key_f2 := InputEventKey.new()
+		key_f2.keycode = KEY_F2
+		key_f2.pressed = true
+		key_f2.echo = false
+		ui._unhandled_input(key_f2)
+		ui._process(0.0)
+		var dp2 = ui.get("dashboard_panel")
+		if dp2 == null or not dp2.visible:
+			failures.append("KEY_F2 did not open dashboard")
+		# reset
+		ui.toggle_dashboard()
+
+	# Behavior: courthouse (T-025) - building, court sessions, curfew law, crime, save/load.
+	if instance.has_method("get_courthouse_count") and grid != null and grid.has_method("place_building"):
+		var ctcell := Vector2i(0, 15)
+		grid.remove_building(ctcell)
+		instance.money = 500
+		var ct_pre: int = instance.money
+		if not instance.try_place_building(ctcell, "courthouse"):
+			failures.append("courthouse try_place failed with enough money")
+		elif instance.money != ct_pre - instance.COURTHOUSE_COST:
+			failures.append("courthouse cost not deducted")
+		if not grid.get_buildings().has(ctcell):
+			failures.append("courthouse not tracked")
+		if instance.get_courthouse_count() < 1:
+			failures.append("courthouse count wrong")
+		if not grid.is_courthouse_at(ctcell):
+			failures.append("is_courthouse_at false")
+		# cost gate
+		instance.money = 0
+		var ctcell2 := Vector2i(1, 15)
+		if instance.try_place_building(ctcell2, "courthouse"):
+			failures.append("courthouse placed without money")
+		# court session: fine income and crime reduction
+		instance.curfew_active = false
+		instance.money = 0
+		instance.total_income = 0
+		instance.crime = 10.0
+		instance.court_timer = 59.0
+		instance.consumption_timer = 0.0
+		instance.tax_timer = 0.0
+		instance.autosave_timer = 0.0
+		instance.caravan_timer = 0.0
+		instance.caravan_arrival_timer = 0.0
+		var ts_c = instance._get_time()
+		if ts_c != null:
+			ts_c.paused = false
+			ts_c.speed = 1.0
+		instance._process(2.0)
+		if absf(instance.crime - (10.0 - instance.COURT_CRIME_REDUCTION)) > 0.001:
+			failures.append("court session did not reduce crime correctly")
+		if instance.money < instance.COURT_FINE:
+			failures.append("court session did not collect fine")
+		# curfew law: requires courthouse, extra crime reduction, happiness cost
+		instance.happiness = 50.0
+		if not instance.toggle_curfew():
+			failures.append("toggle_curfew failed with courthouse")
+		if not instance.is_curfew_active():
+			failures.append("curfew did not activate")
+		instance.crime = 20.0
+		instance.court_timer = 59.0
+		instance._process(2.0)
+		var expected_crime_cf: float = 20.0 - (instance.COURT_CRIME_REDUCTION + instance.COURT_CURFEW_CRIME_REDUCTION)
+		if absf(instance.crime - expected_crime_cf) > 0.001:
+			failures.append("curfew did not add crime reduction")
+		if absf(instance.happiness - (50.0 - instance.CURFEW_HAPPINESS_COST)) > 0.001:
+			failures.append("curfew did not lower happiness")
+		# save/load
+		var saved_crime: float = instance.crime
+		var saved_timer: float = instance.court_timer
+		if instance.save_game():
+			instance.crime = 0.0
+			instance.curfew_active = false
+			instance.court_timer = 0.0
+			if not instance.load_game():
+				failures.append("load_game failed for courthouse check")
+			elif absf(instance.crime - saved_crime) > 0.001 or not instance.is_curfew_active() or absf(instance.court_timer - saved_timer) > 0.001:
+				failures.append("courthouse state did not persist across save/load")
+		else:
+			failures.append("save_game failed for courthouse check")
+		# cleanup
+		instance.curfew_active = false
+		grid.remove_building(ctcell)
+		if instance.toggle_curfew():
+			failures.append("toggle_curfew allowed without a courthouse")
+
+	# Behavior: art pass and 2.5D camera (T-027).
+	if grid != null:
+		if grid.get("tex_inn") == null:
+			failures.append("inn sprite not loaded")
+		if grid.get("tex_courthouse") == null:
+			failures.append("courthouse sprite not loaded")
+		if grid.get("tex_counting_house") == null:
+			failures.append("counting house sprite not loaded")
+		if grid.get("tex_grass") == null:
+			failures.append("grass sprite not loaded")
+	var cam = instance.get_node_or_null("Camera2D")
+	if cam != null and cam.has_method("_unhandled_input"):
+		var rot_before: float = cam.rotation
+		var key_q := InputEventKey.new()
+		key_q.keycode = KEY_Q
+		key_q.pressed = true
+		key_q.echo = false
+		cam._unhandled_input(key_q)
+		if absf(cam.rotation - (rot_before - PI / 4.0)) > 0.001:
+			failures.append("camera did not rotate with KEY_Q")
+		var key_e := InputEventKey.new()
+		key_e.keycode = KEY_E
+		key_e.pressed = true
+		key_e.echo = false
+		cam._unhandled_input(key_e)
+		if absf(cam.rotation - rot_before) > 0.001:
+			failures.append("camera did not rotate back with KEY_E")
+
+	# Behavior: omni-directional NPC movement (T-021) - 8 directions.
+	if passerbys != null and passerbys.has_method("spawn_one"):
+		var dp = passerbys.spawn_one()
+		if dp != null and dp.has_method("set_direction"):
+			dp.set_direction(Vector2(0, 1))
+			var y_before: float = dp.position.y
+			dp._process(1.0)
+			if dp.position.y == y_before:
+				failures.append("passerby did not move in 8-direction mode")
+		var dp2 = passerbys.spawn_one()
+		if dp2 != null and dp2.has_method("get_direction_index"):
+			if dp2.get_direction_index() != 2:
+				failures.append("default passerby direction is not East (got %d)" % dp2.get_direction_index())
+		# Spawner spawns passerbys on the main road, moving East by default.
+		var mp = passerbys.spawn_one()
+		if mp != null and mp.has_method("get_direction_index"):
+			if absf(mp.position.y - passerbys.road_y) > 0.001:
+				failures.append("passerby did not spawn on main road (y=%f)" % mp.position.y)
+			if mp.position.x != -32.0:
+				failures.append("passerby did not spawn at road entry (x=%f)" % mp.position.x)
+			if mp.get_direction_index() != 2:
+				failures.append("main-road passerby direction is not East")
+			mp.queue_free()
+
+	# Behavior: tutorial v2 guided objectives (T-028).
+	if instance.has_method("check_tutorial_progress") and grid != null and grid.has_method("place_building"):
+		# Remove existing inns and housings so the five objectives start unmet.
+		var saved_buildings := {}
+		for c in grid.get_buildings().keys():
+			var bt: String = str(grid.get_buildings()[c])
+			if bt == "inn" or bt == "housing":
+				saved_buildings[c] = bt
+				grid.remove_building(c)
+		var saved_income: int = instance.total_income
+		var saved_pop: int = instance.population
+		var saved_researched: Array = instance.researched.duplicate()
+		instance.tutorial_step = 0
+		instance.total_income = 0
+		instance.population = 0
+		instance.researched = []
+		instance.check_tutorial_progress()
+		if instance.tutorial_step != 0:
+			failures.append("tutorial advanced before placing an inn")
+		if instance.is_tutorial_complete():
+			failures.append("tutorial complete at start")
+		if not instance.get_tutorial_text().contains("inn"):
+			failures.append("tutorial first objective text missing inn")
+		var t_inn := Vector2i(2, 15)
+		grid.remove_building(t_inn)
+		if not grid.place_building(t_inn, "inn"):
+			failures.append("tutorial check: inn placement failed")
+		instance.check_tutorial_progress()
+		if instance.tutorial_step != 1:
+			failures.append("tutorial did not advance to earn income (got %d)" % instance.tutorial_step)
+		instance.total_income = 10
+		instance.check_tutorial_progress()
+		if instance.tutorial_step != 2:
+			failures.append("tutorial did not advance to build housing (got %d)" % instance.tutorial_step)
+		var t_house := Vector2i(3, 15)
+		grid.remove_building(t_house)
+		grid.place_building(t_house, "housing")
+		instance.check_tutorial_progress()
+		if instance.tutorial_step != 3:
+			failures.append("tutorial did not advance to employ residents (got %d)" % instance.tutorial_step)
+		instance.population = 1
+		instance.check_tutorial_progress()
+		if instance.tutorial_step != 4:
+			failures.append("tutorial did not advance to research a tech (got %d)" % instance.tutorial_step)
+		instance.researched.append("heavy_plow")
+		instance.check_tutorial_progress()
+		if not instance.is_tutorial_complete():
+			failures.append("tutorial did not complete after research")
+		if not instance.get_tutorial_text().contains("complete"):
+			failures.append("tutorial complete text missing")
+		# Tutorial hint label shows the current objective text.
+		var ui_tut = instance.get_node_or_null("UI")
+		if ui_tut != null and ui_tut.get("lbl_hint") != null:
+			instance.tutorial_step = 0
+			instance.total_income = 0
+			instance.population = 0
+			instance.researched = []
+			ui_tut._process(0.0)
+			if ui_tut.get("lbl_hint").text != instance.get_tutorial_text():
+				failures.append("TutorialHint label does not show get_tutorial_text()")
+		# save/load
+		instance.tutorial_step = 3
+		if instance.save_game():
+			instance.tutorial_step = 0
+			if not instance.load_game():
+				failures.append("load_game failed for tutorial check")
+			elif instance.tutorial_step != 3:
+				failures.append("tutorial_step did not persist across save/load")
+		else:
+			failures.append("save_game failed for tutorial check")
+		# cleanup and restore earlier state
+		grid.remove_building(t_inn)
+		grid.remove_building(t_house)
+		for c in saved_buildings.keys():
+			grid.place_building(c, saved_buildings[c])
+		instance.tutorial_step = 0
+		instance.total_income = saved_income
+		instance.population = saved_pop
+		instance.researched = saved_researched
+
+	# Behavior: inn upgrade (T-029).
+	if instance.has_method("upgrade_inn") and grid != null and grid.has_method("place_building"):
+		var saved_inns := {}
+		for c in grid.get_buildings().keys():
+			if str(grid.get_buildings()[c]) == "inn":
+				saved_inns[c] = "inn"
+				grid.remove_building(c)
+		var saved_money: int = instance.money
+		var saved_level: int = instance.get_inn_level()
+		var saved_goods: Dictionary = instance.town_goods.duplicate()
+		var saved_pop: int = instance.population
+		if instance.inn_level != 1:
+			failures.append("inn level default is not 1")
+		if instance.get_inn_upgrade_cost() != 100:
+			failures.append("inn upgrade cost at level 1 is not 100")
+		# no-inn guard
+		instance.money = 1000
+		if instance.upgrade_inn():
+			failures.append("inn upgraded with no inn")
+		if instance.get_inn_level() != 1:
+			failures.append("inn level changed with no inn")
+		var ucell := Vector2i(5, 15)
+		grid.remove_building(ucell)
+		if not grid.place_building(ucell, "inn"):
+			failures.append("inn upgrade check: inn placement failed")
+		else:
+			# cost gate
+			instance.money = 50
+			if instance.upgrade_inn():
+				failures.append("inn upgraded without enough money")
+			if instance.get_inn_level() != 1:
+				failures.append("inn level changed without enough money")
+			instance.money = 1000
+			var money_before: int = instance.money
+			if not instance.upgrade_inn():
+				failures.append("inn upgrade to level 2 failed")
+			elif instance.get_inn_level() != 2:
+				failures.append("inn level is not 2 after upgrade")
+			elif instance.money != money_before - 100:
+				failures.append("inn upgrade did not spend 100")
+			elif instance.get_inn_upgrade_cost() != 250:
+				failures.append("inn upgrade cost at level 2 is not 250")
+			if not instance.upgrade_inn():
+				failures.append("inn upgrade to level 3 failed")
+			elif instance.get_inn_level() != 3:
+				failures.append("inn level is not 3 after upgrade")
+			elif instance.money != money_before - 350:
+				failures.append("inn upgrades did not spend 350 in total")
+			elif instance.upgrade_inn():
+				failures.append("inn upgraded past max level")
+			# served visit at level 3: 10 base + 5 served bonus + 2 * 3 level bonus
+			instance.town_goods["ale"] = 5
+			instance.town_goods["food"] = 5
+			instance.population = instance.get_resident_capacity()
+			var mv_before: int = instance.money
+			var hv_before: float = instance.happiness
+			instance.on_passerby_visited()
+			if instance.money != mv_before + 21:
+				failures.append("served visit at level 3 paid %d, expected 21" % (instance.money - mv_before))
+			if not is_equal_approx(instance.happiness, min(hv_before + 2.0, 100.0)):
+				failures.append("fully served visit at level 3 did not add 2.0 happiness")
+			# unserved visit at level 3 gets base income only, no level bonus
+			instance.town_goods["ale"] = 0
+			instance.town_goods["food"] = 0
+			instance.town_goods["grain"] = 0
+			mv_before = instance.money
+			hv_before = instance.happiness
+			instance.on_passerby_visited()
+			if instance.money != mv_before + 10:
+				failures.append("unserved visit at level 3 paid extra")
+			if not is_equal_approx(instance.happiness, max(hv_before - 1.0, 0.0)):
+				failures.append("unserved visit at level 3 added happiness")
+			# UI: label shows the level; the button shows the max state at level 3
+			var ui_inn = instance.get_node_or_null("UI")
+			if ui_inn != null:
+				ui_inn._process(0.0)
+				var lbl_inn = ui_inn.find_child("InnLevel", true, false)
+				var btn_inn = ui_inn.find_child("InnUpgrade", true, false)
+				if lbl_inn == null or btn_inn == null:
+					failures.append("inn level label or upgrade button missing")
+				else:
+					if not lbl_inn.text.contains("3"):
+						failures.append("inn level label does not show level 3")
+					if btn_inn.text.find("max") < 0:
+						failures.append("inn upgrade button does not show max level")
+					if not btn_inn.disabled:
+						failures.append("inn upgrade button is not disabled at max level")
+			# save/load with the level
+			if instance.save_game():
+				instance.inn_level = 1
+				if not instance.load_game():
+					failures.append("load_game failed for inn level check")
+				elif instance.get_inn_level() != 3:
+					failures.append("inn level did not persist across save/load")
+			else:
+				failures.append("save_game failed for inn level check")
+		# cleanup and restore earlier state
+		grid.remove_building(ucell)
+		for c in saved_inns.keys():
+			grid.place_building(c, saved_inns[c])
+		instance.inn_level = saved_level
+		instance.money = saved_money
+		instance.town_goods = saved_goods
+		instance.population = saved_pop
+
+	# Behavior: audio pass (T-032).
+	var ap = instance.get("audio_player")
+	var mp = instance.get("music_player")
+	if ap == null:
+		failures.append("audio_player missing")
+	if mp == null:
+		failures.append("music_player missing")
+	else:
+		if mp.stream == null:
+			failures.append("music stream missing")
+		elif mp.stream.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+			failures.append("music stream does not loop")
+		if not mp.playing:
+			failures.append("music not playing when audio is on")
+	if ap != null and mp != null:
+		var saved_audio_enabled: bool = instance.audio_enabled
+		instance.audio_enabled = true
+		instance.play_sfx("build")
+		var build_len: int = ap.stream.data.size() if ap.stream != null else 0
+		instance.play_sfx("denied")
+		var denied_len: int = ap.stream.data.size() if ap.stream != null else 0
+		if build_len <= 0 or denied_len <= 0:
+			failures.append("named sfx streams are empty")
+		elif build_len == denied_len:
+			failures.append("build and denied sfx use the same tone")
+		instance.play_sfx("income")
+		if not ap.playing:
+			failures.append("play_sfx did not start audio_player")
+		# toggle_audio mutes and restores both players.
+		instance.toggle_audio()
+		if instance.audio_enabled:
+			failures.append("toggle_audio did not turn sound off")
+		if ap.volume_db > -79.0:
+			failures.append("audio_player not muted")
+		if mp.playing:
+			failures.append("music still playing when sound is off")
+		instance.toggle_audio()
+		if not instance.audio_enabled:
+			failures.append("toggle_audio did not turn sound back on")
+		if mp.volume_db < -79.0:
+			failures.append("music_player not restored")
+		if not mp.playing:
+			failures.append("music did not restart when sound is on")
+		instance.audio_enabled = saved_audio_enabled
+
+	# Behavior: performance pass (T-033).
+	if not instance.has_method("_get_buildings_ref") or not instance.has_method("_refresh_building_counts"):
+		failures.append("performance pass helpers missing in main.gd")
+	if ui != null and not ui.has_method("_set_text"):
+		failures.append("performance pass _set_text helper missing in ui_shell.gd")
+	if grid != null and instance.has_method("get_courthouse_count"):
+		instance._process(2.0)
+		if instance.cached_courthouses != instance.get_courthouse_count():
+			failures.append("cached courthouse count does not match")
+		if instance.cached_counting_houses < 0:
+			failures.append("cached counting house count is negative")
+
+	if failures.size() > 0:
+		_fail(", ".join(failures))
+		return
+
+	print("SMOKE PASS")
+	quit(0)
+
+func _fail(reason: String):
+	print("SMOKE FAIL: " + reason)
+	quit(1)
