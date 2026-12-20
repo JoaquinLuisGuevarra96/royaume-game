@@ -34,6 +34,10 @@ var lbl_dash_passerbys: Label
 var lbl_dash_pop: Label
 var lbl_inn_level: Label
 var btn_inn_upgrade: Button
+var lbl_inn_rooms: Label
+var btn_add_room: Button
+var lbl_inn_occupied: Label
+var lbl_inn_appeal: Label
 # Performance pass (T-033): skip work for hidden panels.
 var _tech_sig: String = ""
 
@@ -177,6 +181,24 @@ func _ready() -> void:
 			_main.upgrade_inn()
 	)
 	build_box.add_child(btn_inn_upgrade)
+	# Inn rework v2 (T-044): rooms, occupancy, appeal, add room.
+	lbl_inn_rooms = _make_label("Inn rooms: 2")
+	lbl_inn_rooms.name = "InnRooms"
+	build_box.add_child(lbl_inn_rooms)
+	btn_add_room = Button.new()
+	btn_add_room.name = "InnAddRoom"
+	btn_add_room.text = "Add Room - 50"
+	btn_add_room.pressed.connect(func():
+		if _main != null and _main.has_method("add_inn_room"):
+			_main.add_inn_room()
+	)
+	build_box.add_child(btn_add_room)
+	lbl_inn_occupied = _make_label("Occupied: 0")
+	lbl_inn_occupied.name = "InnOccupied"
+	build_box.add_child(lbl_inn_occupied)
+	lbl_inn_appeal = _make_label("Appeal: 1.0")
+	lbl_inn_appeal.name = "InnAppeal"
+	build_box.add_child(lbl_inn_appeal)
 	var btn_sell := Button.new()
 	btn_sell.text = "Sell Produce (S)"
 	btn_sell.pressed.connect(func():
@@ -427,6 +449,21 @@ func _process(_delta: float) -> void:
 				var icost: int = _main.get_inn_upgrade_cost()
 				btn_inn_upgrade.text = "Upgrade Inn - %d" % icost
 				btn_inn_upgrade.disabled = _main.money < icost
+	# Inn rework v2 (T-044): rooms, occupancy, appeal, add room.
+	if lbl_inn_rooms != null and _main != null and _main.has_method("get_inn_rooms"):
+		_set_text(lbl_inn_rooms, "Inn rooms: %d/%d" % [_main.get_inn_rooms(), _main.INN_MAX_ROOMS])
+	if btn_add_room != null and _main != null and _main.has_method("get_room_cost"):
+		var rcost: int = _main.get_room_cost()
+		btn_add_room.text = "Add Room - %d" % rcost
+		if _main.has_method("get_inn_rooms") and _main.get_inn_rooms() >= _main.INN_MAX_ROOMS:
+			btn_add_room.text = "Inn rooms max"
+			btn_add_room.disabled = true
+		else:
+			btn_add_room.disabled = _main.money < rcost
+	if lbl_inn_occupied != null and _main != null and _main.has_method("get_inn_occupied"):
+		_set_text(lbl_inn_occupied, "Occupied: %d/%d" % [_main.get_inn_occupied(), _main.get_inn_rooms()])
+	if lbl_inn_appeal != null and _main != null and _main.has_method("get_inn_appeal"):
+		_set_text(lbl_inn_appeal, "Appeal: %.1f" % _main.get_inn_appeal())
 	if lbl_sound != null and _main != null:
 		_set_text(lbl_sound, "Sound: %s (K)" % ("on" if _main.audio_enabled else "off"))
 	if lbl_trade != null and _main != null:

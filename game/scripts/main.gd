@@ -10,6 +10,10 @@ var money: int = 100
 var population: int = 0
 var happiness: float = 50.0
 var inn_level: int = 1
+# Inn rework v2 (T-044): rooms are the source of lodging capacity.
+var inn_rooms: int = 2
+var inn_occupied: int = 0
+var inn_last_reset_day: int = 1
 
 # Per-resident tracking (T-034). Economy still uses the aggregate `population`.
 var residents: Array = []
@@ -94,6 +98,10 @@ const INN_MAX_LEVEL := 3
 const INN_UPGRADE_COSTS := {2: 100, 3: 250}
 const INN_LEVEL_INCOME := 3
 const INN_LEVEL_APPEAL := 0.5
+# Inn rework v2 (T-044): buildable rooms and lodging.
+const INN_ROOM_COST := 50
+const INN_MAX_ROOMS := 10
+const INN_LODGING_PRICE := 5
 
 # Town interconnection (T-030): one good registry and one capped town stock.
 const GOOD_STOCK_CAP := 40
@@ -414,6 +422,38 @@ func get_income_per_visit() -> int:
 func get_inn_level() -> int:
 	return inn_level
 
+func get_inn_rooms() -> int:
+	return inn_rooms
+
+func get_inn_occupied() -> int:
+	return inn_occupied
+
+func get_inn_appeal() -> float:
+	var appeal: float = 1.0
+	appeal += float(inn_rooms - 2) * 0.1
+	appeal += float(inn_level - 1) * INN_LEVEL_APPEAL
+	if is_researched("hospitality"):
+		appeal += 0.5
+	return appeal
+
+func get_room_cost() -> int:
+	return INN_ROOM_COST
+
+func add_inn_room() -> bool:
+	if get_building_count("inn") == 0:
+		return false
+	if inn_rooms >= INN_MAX_ROOMS:
+		return false
+	var cost: int = INN_ROOM_COST
+	if not god_mode:
+		if money < cost:
+			return false
+		money -= cost
+		total_expenses += cost
+	inn_rooms += 1
+	play_sfx("upgrade")
+	return true
+
 func get_inn_upgrade_cost() -> int:
 	return int(INN_UPGRADE_COSTS.get(inn_level + 1, 0))
 
@@ -429,6 +469,8 @@ func upgrade_inn() -> bool:
 		money -= cost
 		total_expenses += cost
 	inn_level += 1
+	# Keep room count in step with the level, but never reduce rooms added by the player.
+	inn_rooms = max(inn_rooms, inn_level + 1)
 	play_sfx("upgrade")
 	return true
 
@@ -455,6 +497,12 @@ func get_spawn_interval() -> float:
 		base = base * 0.5
 		if base < 1.0:
 			base = 1.0
+	if get_building_count("inn") > 0:
+		var appeal: float = get_inn_appeal()
+		if appeal > 0.0:
+			base = base / appeal
+			if base < 1.0:
+				base = 1.0
 	return base
 
 func get_tavern_income() -> int:
@@ -1175,6 +1223,12 @@ func on_passerby_visited() -> void:
 		happiness = min(happiness + 1.0 + (inn_level - 1) * INN_LEVEL_APPEAL, 100.0)
 	elif had_none:
 		happiness = max(happiness - 1.0, 0.0)
+	# Lodging (T-044): a fully served guest stays one night if a room is free.
+	if had_both and inn_occupied < inn_rooms:
+		inn_occupied += 1
+		money += INN_LODGING_PRICE
+		total_income += INN_LODGING_PRICE
+		happiness = min(happiness + 0.25, 100.0)
 	money += gain
 	total_income += gain
 	play_sfx("income")
@@ -1261,6 +1315,10 @@ func _process(delta: float) -> void:
 	# Caravan supply runs with game time; paused or no TimeSystem = no supply.
 	var ts = _get_time()
 	if ts != null and not ts.paused:
+		# Inn rework v2 (T-044): guests leave after one night.
+		if ts.day != inn_last_reset_day:
+			inn_occupied = 0
+			inn_last_reset_day = ts.day
 		caravan_timer += delta * ts.speed
 		if caravan_timer >= CARAVAN_INTERVAL:
 			caravan_timer -= CARAVAN_INTERVAL
@@ -1395,6 +1453,9 @@ func save_game(slot: int = -1) -> bool:
 		"last_market_day": last_market_day,
 		"tutorial_step": tutorial_step,
 		"inn_level": inn_level,
+		"inn_rooms": inn_rooms,
+		"inn_occupied": inn_occupied,
+		"inn_last_reset_day": inn_last_reset_day,
 		"residents": residents.duplicate(),
 		"next_resident_id": next_resident_id,
 		"resident_needs_food": resident_needs_food,
@@ -1480,6 +1541,13 @@ func load_game(slot: int = -1) -> bool:
 	tutorial_step = int(parsed.get("tutorial_step", 0))
 	# Old saves without inn_level load at level 1; the loaded level is clamped.
 	inn_level = clampi(int(parsed.get("inn_level", 1)), 1, INN_MAX_LEVEL)
+	# Inn rework v2 (T-044): room count from save, or migrate from inn_level.
+	if parsed.has("inn_rooms"):
+		inn_rooms = clampi(int(parsed.get("inn_rooms", inn_level + 1)), 1, INN_MAX_ROOMS)
+	else:
+		inn_rooms = clampi(inn_level + 1, 1, INN_MAX_ROOMS)
+	inn_occupied = clampi(int(parsed.get("inn_occupied", 0)), 0, inn_rooms)
+	inn_last_reset_day = int(parsed.get("inn_last_reset_day", 1))
 	# Per-resident tracking (T-034): old saves load with an empty array.
 	residents = []
 	if parsed.has("residents") and parsed["residents"] is Array:

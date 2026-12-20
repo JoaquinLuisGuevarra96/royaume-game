@@ -714,7 +714,7 @@ func _init():
 				pb.grid = grid
 				pb._process(0.0)
 				pb._process(0.0)
-				var expected: int = instance.get_income_per_visit() + 5
+				var expected: int = instance.get_income_per_visit() + 10
 				if instance.money != m_before + expected:
 					failures.append("stocked visit did not grant bonus (expected %d)" % expected)
 				if instance.get_good_stock("ale") != 0 or instance.get_good_stock("food") != 0:
@@ -1724,10 +1724,10 @@ func _init():
 			var mv_before: int = instance.money
 			var hv_before: float = instance.happiness
 			instance.on_passerby_visited()
-			if instance.money != mv_before + 21:
-				failures.append("served visit at level 3 paid %d, expected 21" % (instance.money - mv_before))
-			if not is_equal_approx(instance.happiness, min(hv_before + 2.0, 100.0)):
-				failures.append("fully served visit at level 3 did not add 2.0 happiness")
+			if instance.money != mv_before + 26:
+				failures.append("served visit at level 3 paid %d, expected 26" % (instance.money - mv_before))
+			if not is_equal_approx(instance.happiness, min(hv_before + 2.25, 100.0)):
+				failures.append("fully served visit at level 3 did not add 2.25 happiness")
 			# unserved visit at level 3 gets base income only, no level bonus
 			instance.town_goods["ale"] = 0
 			instance.town_goods["food"] = 0
@@ -1739,6 +1739,24 @@ func _init():
 				failures.append("unserved visit at level 3 paid extra")
 			if not is_equal_approx(instance.happiness, max(hv_before - 1.0, 0.0)):
 				failures.append("unserved visit at level 3 added happiness")
+			# Inn rework v2 (T-044): add a room and persist it.
+			if instance.has_method("add_inn_room"):
+				var rooms_before: int = instance.get_inn_rooms()
+				instance.money = 1000
+				if not instance.add_inn_room():
+					failures.append("add_inn_room failed")
+				elif instance.get_inn_rooms() != rooms_before + 1:
+					failures.append("add_inn_room did not increase room count")
+				elif instance.get_inn_occupied() < 0:
+					failures.append("inn occupied is negative")
+				if instance.save_game():
+					instance.inn_rooms = 0
+					if not instance.load_game():
+						failures.append("load_game failed for inn rooms")
+					elif instance.get_inn_rooms() != rooms_before + 1:
+						failures.append("inn_rooms did not persist across save/load")
+				else:
+					failures.append("save_game failed for inn rooms")
 			# UI: label shows the level; the button shows the max state at level 3
 			var ui_inn = instance.get_node_or_null("UI")
 			if ui_inn != null:
