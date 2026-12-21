@@ -300,6 +300,14 @@ func _ready() -> void:
 		toggle_help()
 	)
 	actions_box.add_child(btn_help)
+	# T-046: skip the onboarding tutorial.
+	var btn_skip_tut := Button.new()
+	btn_skip_tut.text = "Skip Tutorial"
+	btn_skip_tut.pressed.connect(func():
+		if _main != null and _main.has_method("skip_tutorial"):
+			_main.skip_tutorial()
+	)
+	actions_box.add_child(btn_skip_tut)
 
 	# T-060: build prompt above the tutorial hint. Shows what will be placed.
 	lbl_build = _make_label("")

@@ -208,12 +208,13 @@ const MUSIC_VOLUME_DB := -12.0
 # Tutorial v2 (Phase 12, T-028): ordered guided objectives.
 const TUTORIAL_OBJECTIVES := [
 	{"id": "place_inn", "text": "Tutorial: place an inn (I) to attract passerbys."},
-	{"id": "earn_income", "text": "Tutorial: wait for passerbys to visit and earn income."},
+	{"id": "earn_income", "text": "Tutorial: wait for passerbys to visit and earn income (goods and stocks matter)."},
 	{"id": "build_housing", "text": "Tutorial: build housing (H) for new residents."},
 	{"id": "employ_residents", "text": "Tutorial: employ residents at your businesses."},
 	{"id": "research_tech", "text": "Tutorial: open the tech panel (T) and research a tech."},
 ]
 var tutorial_step: int = 0
+var tutorial_skipped: bool = false
 
 func _ready() -> void:
 	grid = get_node_or_null("GridMap")
@@ -1270,6 +1271,10 @@ func check_tutorial_progress() -> int:
 func is_tutorial_complete() -> bool:
 	return check_tutorial_progress() >= TUTORIAL_OBJECTIVES.size()
 
+func skip_tutorial() -> void:
+	tutorial_step = TUTORIAL_OBJECTIVES.size()
+	tutorial_skipped = true
+
 func get_tutorial_text() -> String:
 	var step: int = check_tutorial_progress()
 	if step >= TUTORIAL_OBJECTIVES.size():
@@ -1432,6 +1437,7 @@ func save_game(slot: int = -1) -> bool:
 		"market_day_active": market_day_active,
 		"last_market_day": last_market_day,
 		"tutorial_step": tutorial_step,
+		"tutorial_skipped": tutorial_skipped,
 		"inn_level": inn_level,
 		"inn_rooms": inn_rooms,
 		"inn_occupied": inn_occupied,
@@ -1517,6 +1523,7 @@ func load_game(slot: int = -1) -> bool:
 	last_market_day = int(parsed.get("last_market_day", last_market_day))
 	# Old saves without tutorial_step load at step 0.
 	tutorial_step = int(parsed.get("tutorial_step", 0))
+	tutorial_skipped = bool(parsed.get("tutorial_skipped", false))
 	# Old saves without inn_level load at level 1; the loaded level is clamped.
 	inn_level = clampi(int(parsed.get("inn_level", 1)), 1, INN_MAX_LEVEL)
 	# Inn rework v2 (T-044): room count from save, or migrate from inn_level.
