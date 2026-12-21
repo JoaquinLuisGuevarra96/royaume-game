@@ -142,15 +142,22 @@ func _ready() -> void:
 	build_menu.offset_right = 214.0
 	build_menu.offset_bottom = 680.0
 	add_child(build_menu)
-	# The menu has more rows than the panel height, so it scrolls inside the panel.
-	var build_scroll := ScrollContainer.new()
-	build_scroll.name = "BuildScroll"
-	build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	build_menu.add_child(build_scroll)
-	var build_box := VBoxContainer.new()
-	build_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	build_scroll.add_child(build_box)
-	build_box.add_child(_make_label("Buildings"))
+	# T-063: split Buildings and Actions into two tabs so Buildings are easy to scan.
+	var build_tabs := TabContainer.new()
+	build_tabs.name = "BuildTabs"
+	build_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	build_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	build_menu.add_child(build_tabs)
+
+	# Buildings tab.
+	var buildings_scroll := ScrollContainer.new()
+	buildings_scroll.name = "Buildings"
+	buildings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	build_tabs.add_child(buildings_scroll)
+	var buildings_box := VBoxContainer.new()
+	buildings_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buildings_scroll.add_child(buildings_box)
+	buildings_box.add_child(_make_label("Buildings"))
 	var build_items := [
 		["Inn (I)", "inn", _main.INN_COST],
 		["Tavern (V)", "tavern", _main.TAVERN_COST],
@@ -170,21 +177,28 @@ func _ready() -> void:
 			if _main != null:
 				_main.build_mode = btype
 		)
-		build_box.add_child(btn)
+		buildings_box.add_child(btn)
 
-	# Actions section: trigger other actions from the menu (keys stay as shortcuts).
-	build_box.add_child(_make_label("Actions"))
+	# Actions tab.
+	var actions_scroll := ScrollContainer.new()
+	actions_scroll.name = "Actions"
+	actions_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	build_tabs.add_child(actions_scroll)
+	var actions_box := VBoxContainer.new()
+	actions_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions_scroll.add_child(actions_box)
+	actions_box.add_child(_make_label("Actions"))
 	var btn_restock := Button.new()
 	btn_restock.text = "Restock Inn (O)"
 	btn_restock.pressed.connect(func():
 		if _main != null and _main.has_method("restock_inn"):
 			_main.restock_inn()
 	)
-	build_box.add_child(btn_restock)
-	# Inn upgrade (T-029): town-wide level from the Actions section.
+	actions_box.add_child(btn_restock)
+	# Inn upgrade (T-029): town-wide level from the Actions tab.
 	lbl_inn_level = _make_label("Inn level: 1")
 	lbl_inn_level.name = "InnLevel"
-	build_box.add_child(lbl_inn_level)
+	actions_box.add_child(lbl_inn_level)
 	btn_inn_upgrade = Button.new()
 	btn_inn_upgrade.name = "InnUpgrade"
 	btn_inn_upgrade.text = "Upgrade Inn - 100"
@@ -192,11 +206,11 @@ func _ready() -> void:
 		if _main != null and _main.has_method("upgrade_inn"):
 			_main.upgrade_inn()
 	)
-	build_box.add_child(btn_inn_upgrade)
+	actions_box.add_child(btn_inn_upgrade)
 	# Inn rework v2 (T-044): rooms, occupancy, appeal, add room.
 	lbl_inn_rooms = _make_label("Inn rooms: 2")
 	lbl_inn_rooms.name = "InnRooms"
-	build_box.add_child(lbl_inn_rooms)
+	actions_box.add_child(lbl_inn_rooms)
 	btn_add_room = Button.new()
 	btn_add_room.name = "InnAddRoom"
 	btn_add_room.text = "Add Room - 50"
@@ -204,34 +218,34 @@ func _ready() -> void:
 		if _main != null and _main.has_method("add_inn_room"):
 			_main.add_inn_room()
 	)
-	build_box.add_child(btn_add_room)
+	actions_box.add_child(btn_add_room)
 	lbl_inn_occupied = _make_label("Occupied: 0")
 	lbl_inn_occupied.name = "InnOccupied"
-	build_box.add_child(lbl_inn_occupied)
+	actions_box.add_child(lbl_inn_occupied)
 	lbl_inn_appeal = _make_label("Appeal: 1.0")
 	lbl_inn_appeal.name = "InnAppeal"
-	build_box.add_child(lbl_inn_appeal)
+	actions_box.add_child(lbl_inn_appeal)
 	var btn_sell := Button.new()
 	btn_sell.text = "Sell Produce (S)"
 	btn_sell.pressed.connect(func():
 		if _main != null and _main.has_method("sell_produce"):
 			_main.sell_produce(1)
 	)
-	build_box.add_child(btn_sell)
+	actions_box.add_child(btn_sell)
 	var btn_curfew := Button.new()
 	btn_curfew.text = "Toggle Curfew (U)"
 	btn_curfew.pressed.connect(func():
 		if _main != null and _main.has_method("toggle_curfew"):
 			_main.toggle_curfew()
 	)
-	build_box.add_child(btn_curfew)
+	actions_box.add_child(btn_curfew)
 	var btn_pause := Button.new()
 	btn_pause.text = "Pause (P)"
 	btn_pause.pressed.connect(func():
 		if _main != null and _main.has_method("toggle_pause"):
 			_main.toggle_pause()
 	)
-	build_box.add_child(btn_pause)
+	actions_box.add_child(btn_pause)
 	for spd in [1.0, 2.0, 4.0]:
 		var btn_spd := Button.new()
 		btn_spd.text = "Speed %s" % str(int(spd))
@@ -240,7 +254,7 @@ func _ready() -> void:
 			if _main != null and _main.has_method("set_game_speed"):
 				_main.set_game_speed(s)
 		)
-		build_box.add_child(btn_spd)
+		actions_box.add_child(btn_spd)
 	var btn_sound := Button.new()
 	btn_sound.text = "Sound (K)"
 	btn_sound.pressed.connect(func():
@@ -249,25 +263,25 @@ func _ready() -> void:
 			if lbl_sound != null:
 				lbl_sound.text = "Sound: %s (K)" % ("on" if _main.audio_enabled else "off")
 	)
-	build_box.add_child(btn_sound)
+	actions_box.add_child(btn_sound)
 	var btn_budget := Button.new()
 	btn_budget.text = "Budget (B)"
 	btn_budget.pressed.connect(func():
 		toggle_budget()
 	)
-	build_box.add_child(btn_budget)
+	actions_box.add_child(btn_budget)
 	var btn_tech := Button.new()
 	btn_tech.text = "Tech (T)"
 	btn_tech.pressed.connect(func():
 		toggle_tech()
 	)
-	build_box.add_child(btn_tech)
+	actions_box.add_child(btn_tech)
 	var btn_help := Button.new()
 	btn_help.text = "Help (F10)"
 	btn_help.pressed.connect(func():
 		toggle_help()
 	)
-	build_box.add_child(btn_help)
+	actions_box.add_child(btn_help)
 
 	# T-060: build prompt above the tutorial hint. Shows what will be placed.
 	lbl_build = _make_label("")
