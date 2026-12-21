@@ -1834,6 +1834,7 @@ func _init():
 	var t058_markers: Array = []
 	var t049_markers: Array = []
 	var t059_markers: Array = []
+	var t060_markers: Array = []
 	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
 		var t057_fail_start: int = failures.size()
 		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
@@ -2232,6 +2233,169 @@ func _init():
 		if failures.size() == f59b:
 			t059_markers.append("T-059 AC-2 PASS")
 
+	# Behavior: clear UI and controls (T-060).
+	if ui != null and grid != null:
+		# AC-1: top bar shows only Money, Day and time, Speed, Population, Happiness.
+		var f60a: int = failures.size()
+		var tb60 = ui.get_node_or_null("TopBar")
+		if tb60 == null:
+			failures.append("T-060 TopBar missing")
+		else:
+			var tb_texts: Array = []
+			for c60 in tb60.get_children():
+				if c60 is Label:
+					tb_texts.append(str(c60.text))
+			if tb_texts.size() != 5:
+				failures.append("T-060 top bar should have 5 labels, has %d: %s" % [tb_texts.size(), str(tb_texts)])
+			var joined60: String = " | ".join(tb_texts)
+			for need60 in ["Money:", "Day ", "Speed:", "Population:", "Happiness:"]:
+				if joined60.find(need60) < 0:
+					failures.append("T-060 top bar missing " + need60)
+			for bad60 in ["Zone:", "Stock:", "Build:", "Sound:", "Trade:", "Court:"]:
+				if joined60.find(bad60) >= 0:
+					failures.append("T-060 top bar still shows " + bad60)
+		if failures.size() == f60a:
+			t060_markers.append("T-060 AC-1 PASS")
+		# AC-2: Build menu has only Buildings and Actions, no dev tool buttons; build prompt.
+		var f60b: int = failures.size()
+		var bm60 = ui.get_node_or_null("BuildMenu")
+		if bm60 == null:
+			failures.append("T-060 BuildMenu missing")
+		else:
+			var menu_labels: Array = []
+			for l60 in bm60.find_children("*", "Label", true, false):
+				menu_labels.append(str(l60.text))
+			if not menu_labels.has("Buildings"):
+				failures.append("T-060 build menu missing Buildings section")
+			if not menu_labels.has("Actions"):
+				failures.append("T-060 build menu missing Actions section")
+			if menu_labels.has("Zones"):
+				failures.append("T-060 build menu still has Zones section")
+			for b60 in bm60.find_children("*", "Button", true, false):
+				var bt60: String = str(b60.text)
+				for badb60 in ["Debug (", "Dashboard (", "God Mode"]:
+					if bt60.find(badb60) >= 0:
+						failures.append("T-060 developer button still in menu: " + bt60)
+		var saved_mode60: String = instance.build_mode
+		instance.build_mode = "inn"
+		ui._process(0.0)
+		var prompt60: String = str(ui.get("lbl_build").text) if ui.get("lbl_build") != null else ""
+		if prompt60.find("Inn") < 0 or prompt60.find("Esc") < 0:
+			failures.append("T-060 build prompt wrong for inn: " + prompt60)
+		instance.build_mode = ""
+		ui._process(0.0)
+		if ui.get("lbl_build") != null and str(ui.get("lbl_build").text) != "":
+			failures.append("T-060 build prompt not cleared")
+		instance.build_mode = saved_mode60
+		# F1, F2 and F3 still work.
+		var dbg60: bool = instance.debug_mode
+		var ev60f1 := InputEventKey.new()
+		ev60f1.keycode = KEY_F1
+		ev60f1.pressed = true
+		ui._unhandled_input(ev60f1)
+		if instance.debug_mode == dbg60:
+			failures.append("T-060 F1 debug toggle stopped working")
+		ui._unhandled_input(ev60f1)
+		var dash60: bool = ui.dashboard_open
+		var ev60f2 := InputEventKey.new()
+		ev60f2.keycode = KEY_F2
+		ev60f2.pressed = true
+		ui._unhandled_input(ev60f2)
+		if ui.dashboard_open == dash60:
+			failures.append("T-060 F2 dashboard toggle stopped working")
+		ui._unhandled_input(ev60f2)
+		var god60: bool = instance.god_mode
+		var ev60f3 := InputEventKey.new()
+		ev60f3.keycode = KEY_F3
+		ev60f3.pressed = true
+		ui._unhandled_input(ev60f3)
+		if instance.god_mode == god60:
+			failures.append("T-060 F3 god toggle stopped working")
+		ui._unhandled_input(ev60f3)
+		if failures.size() == f60b:
+			t060_markers.append("T-060 AC-2 PASS")
+		# AC-3: Help panel on F10 and a Help button; lists controls in plain words.
+		var f60c: int = failures.size()
+		var hp60 = ui.get("help_panel")
+		if hp60 == null:
+			failures.append("T-060 HelpPanel missing")
+		elif hp60.visible:
+			failures.append("T-060 HelpPanel visible at start")
+		var ev60f10 := InputEventKey.new()
+		ev60f10.keycode = KEY_F10
+		ev60f10.pressed = true
+		ui._unhandled_input(ev60f10)
+		if hp60 != null and not hp60.visible:
+			failures.append("T-060 F10 did not open Help panel")
+		var help_a: String = str(ui.get_help_text()).to_lower() if ui.has_method("get_help_text") else ""
+		for kw60 in ["move the map", "zoom", "turn the view", "pause", "speed", "build:", "cancel", "help", "dashboard"]:
+			if help_a.find(kw60) < 0:
+				failures.append("T-060 help text missing: " + kw60)
+		if ui.get("lbl_help") != null and str(ui.get("lbl_help").text).to_lower().find("help") < 0:
+			failures.append("T-060 help label text not set")
+		ui._unhandled_input(ev60f10)
+		if hp60 != null and hp60.visible:
+			failures.append("T-060 F10 did not close Help panel")
+		var help_btn_found: bool = false
+		if bm60 != null:
+			for b60h in bm60.find_children("*", "Button", true, false):
+				if str(b60h.text).find("Help") >= 0:
+					help_btn_found = true
+		if not help_btn_found:
+			failures.append("T-060 Help button missing from menu")
+		if failures.size() == f60c:
+			t060_markers.append("T-060 AC-3 PASS")
+		# AC-4: sound, trade and court status reachable in the dashboard.
+		var f60d: int = failures.size()
+		var dp60 = ui.get("dashboard_panel")
+		for lab_name60 in ["lbl_sound", "lbl_trade", "lbl_court"]:
+			var lab60 = ui.get(lab_name60)
+			if lab60 == null:
+				failures.append("T-060 " + lab_name60 + " missing")
+			elif dp60 == null or not dp60.is_ancestor_of(lab60):
+				failures.append("T-060 " + lab_name60 + " is not in the dashboard")
+		var dash_saved60: bool = ui.dashboard_open
+		ui.dashboard_open = true
+		ui._process(0.0)
+		if ui.get("lbl_sound") != null and str(ui.get("lbl_sound").text).find("Sound:") < 0:
+			failures.append("T-060 dashboard sound status text missing")
+		if ui.get("lbl_trade") != null and str(ui.get("lbl_trade").text).find("Trade:") < 0:
+			failures.append("T-060 dashboard trade status text missing")
+		if ui.get("lbl_court") != null and str(ui.get("lbl_court").text).find("Court:") < 0:
+			failures.append("T-060 dashboard court status text missing")
+		ui.dashboard_open = dash_saved60
+		if failures.size() == f60d:
+			t060_markers.append("T-060 AC-4 PASS")
+		# AC-5: hover info shows the building name and info; empty ground shows nothing.
+		var f60e: int = failures.size()
+		var saved_b60: Array = grid.get_buildings_array()
+		var saved_p60: Dictionary = grid.get_placed()
+		grid.load_buildings_from_array([])
+		grid.load_placed_from_array([])
+		grid.place_building(Vector2i(21, 3), "inn")
+		grid.place_building(Vector2i(22, 3), "tavern")
+		ui._process(0.0)
+		var hov_inn: String = str(ui.get_hover_info(Vector2i(21, 3))) if ui.has_method("get_hover_info") else ""
+		var hov_tav: String = str(ui.get_hover_info(Vector2i(22, 3))) if ui.has_method("get_hover_info") else ""
+		var hov_empty: String = str(ui.get_hover_info(Vector2i(0, 0))) if ui.has_method("get_hover_info") else "?"
+		if hov_inn.find("Inn") < 0 or hov_inn.find("rooms") < 0:
+			failures.append("T-060 inn hover info wrong: " + hov_inn)
+		if hov_tav.find("Tavern") < 0:
+			failures.append("T-060 tavern hover info wrong: " + hov_tav)
+		if hov_empty != "":
+			failures.append("T-060 empty ground shows hover info: " + hov_empty)
+		if ui.get("lbl_hover") == null:
+			failures.append("T-060 HoverInfo label missing")
+		var restore_p60: Array = []
+		for pc60 in saved_p60:
+			var col60: Color = saved_p60[pc60]
+			restore_p60.append({"x": pc60.x, "y": pc60.y, "r": col60.r, "g": col60.g, "b": col60.b})
+		grid.load_buildings_from_array(saved_b60)
+		grid.load_placed_from_array(restore_p60)
+		ui._process(0.0)
+		if failures.size() == f60e:
+			t060_markers.append("T-060 AC-5 PASS")
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return
@@ -2243,6 +2407,8 @@ func _init():
 	for m in t049_markers:
 		print(m)
 	for m in t059_markers:
+		print(m)
+	for m in t060_markers:
 		print(m)
 	print("SMOKE PASS")
 	quit(0)

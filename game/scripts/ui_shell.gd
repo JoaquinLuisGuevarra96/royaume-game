@@ -17,8 +17,11 @@ var tech_panel: PanelContainer
 var tech_open: bool = false
 var lbl_techs: Dictionary = {}
 var btn_techs: Dictionary = {}
-var lbl_stock: Label
 var lbl_build: Label
+var lbl_hover: Label
+var help_panel: PanelContainer
+var help_open: bool = false
+var lbl_help: Label
 var lbl_alerts: Label
 var build_menu: PanelContainer
 var lbl_hint: Label
@@ -41,9 +44,39 @@ var lbl_inn_appeal: Label
 # Performance pass (T-033): skip work for hidden panels.
 var _tech_sig: String = ""
 
+const HELP_LINES := [
+	"Help (F10 to close)",
+	"Move the map: WASD or arrow keys",
+	"Zoom: mouse wheel, + or -",
+	"Turn the view 45 degrees: Q or E",
+	"Pause: P or Space",
+	"Speed: 1, 2 or 4",
+	"Build: I inn, V tavern, M market, H housing, G farm, L counting house, J courthouse",
+	"More keys: Town Hall and Brewery are in the Buildings menu",
+	"Actions: O restock inn, S sell produce, U curfew, B budget, T tech, K sound",
+	"Cancel build: Esc",
+	"Help: F10",
+	"Dashboard: F2 (sound, trade and court status)",
+	"Developer tools: F1 debug, F2 dashboard, F3 god mode, F4 grant money in god mode",
+]
+
+const BUILD_NAMES := {
+	"inn": "Inn",
+	"tavern": "Tavern",
+	"market": "Market",
+	"housing": "Housing",
+	"farm": "Farm",
+	"counting_house": "Counting House",
+	"courthouse": "Courthouse",
+	"town_hall": "Town Hall",
+	"brewery": "Brewery",
+}
+
 func _ready() -> void:
 	_main = get_parent()
+	# T-060: small top bar: Money, Day and time, Speed, Population, Happiness.
 	var top_bar := HBoxContainer.new()
+	top_bar.name = "TopBar"
 	top_bar.anchor_right = 1.0
 	top_bar.offset_bottom = 32
 	add_child(top_bar)
@@ -53,9 +86,7 @@ func _ready() -> void:
 	lbl_happy = _make_label("Happiness: 0")
 	lbl_date = _make_label("Day 1, 08:00")
 	lbl_speed = _make_label("Speed: 1x")
-	lbl_stock = _make_label("Stock: 0/0")
-	lbl_build = _make_label("Build: none (I inn, V tavern, M market, H housing, G farm)")
-	for l in [lbl_money, lbl_pop, lbl_happy, lbl_date, lbl_speed, lbl_stock, lbl_build]:
+	for l in [lbl_money, lbl_date, lbl_speed, lbl_pop, lbl_happy]:
 		top_bar.add_child(l)
 
 	# Budget view: toggled with B (D-008).
@@ -119,7 +150,7 @@ func _ready() -> void:
 	var build_box := VBoxContainer.new()
 	build_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	build_scroll.add_child(build_box)
-	build_box.add_child(_make_label("Build"))
+	build_box.add_child(_make_label("Buildings"))
 	var build_items := [
 		["Inn (I)", "inn", _main.INN_COST],
 		["Tavern (V)", "tavern", _main.TAVERN_COST],
@@ -231,24 +262,49 @@ func _ready() -> void:
 		toggle_tech()
 	)
 	build_box.add_child(btn_tech)
-	var btn_debug := Button.new()
-	btn_debug.text = "Debug (F1)"
-	btn_debug.pressed.connect(func():
-		toggle_debug()
+	var btn_help := Button.new()
+	btn_help.text = "Help (F10)"
+	btn_help.pressed.connect(func():
+		toggle_help()
 	)
-	build_box.add_child(btn_debug)
-	var btn_dash := Button.new()
-	btn_dash.text = "Dashboard (F2)"
-	btn_dash.pressed.connect(func():
-		toggle_dashboard()
-	)
-	build_box.add_child(btn_dash)
-	var btn_god := Button.new()
-	btn_god.text = "God Mode (F3)"
-	btn_god.pressed.connect(func():
-		toggle_god()
-	)
-	build_box.add_child(btn_god)
+	build_box.add_child(btn_help)
+
+	# T-060: build prompt above the tutorial hint. Shows what will be placed.
+	lbl_build = _make_label("")
+	lbl_build.name = "BuildPrompt"
+	lbl_build.anchor_top = 1.0
+	lbl_build.anchor_bottom = 1.0
+	lbl_build.offset_top = -96.0
+	lbl_build.offset_bottom = -64.0
+	lbl_build.offset_left = 224.0
+	lbl_build.custom_minimum_size = Vector2(700, 0)
+	add_child(lbl_build)
+
+	# T-060: Help panel, toggled with F10 or the Help button.
+	help_panel = PanelContainer.new()
+	help_panel.name = "HelpPanel"
+	help_panel.offset_left = 224.0
+	help_panel.offset_top = 40.0
+	help_panel.offset_right = 900.0
+	help_panel.offset_bottom = 380.0
+	help_panel.visible = false
+	add_child(help_panel)
+	var help_box := VBoxContainer.new()
+	help_panel.add_child(help_box)
+	lbl_help = _make_label("")
+	help_box.add_child(lbl_help)
+
+	# T-060: hover info for a building under the mouse.
+	lbl_hover = _make_label("")
+	lbl_hover.name = "HoverInfo"
+	lbl_hover.anchor_left = 1.0
+	lbl_hover.anchor_right = 1.0
+	lbl_hover.offset_left = -560.0
+	lbl_hover.offset_top = 40.0
+	lbl_hover.offset_right = -8.0
+	lbl_hover.offset_bottom = 72.0
+	lbl_hover.visible = false
+	add_child(lbl_hover)
 
 	# Tutorial hint above alerts.
 	lbl_hint = _make_label("Tutorial: place an inn (I) to attract passerbys.")
@@ -262,17 +318,10 @@ func _ready() -> void:
 	lbl_hint.custom_minimum_size = Vector2(700, 0)
 	add_child(lbl_hint)
 
-	# Sound status label in top bar.
+	# T-060: sound, trade and court status live in the dashboard, not the top bar.
 	lbl_sound = _make_label("Sound: on (K)")
-	top_bar.add_child(lbl_sound)
-
-	# Trade status label in top bar (external economy, T-019).
 	lbl_trade = _make_label("Trade: caravan away")
-	top_bar.add_child(lbl_trade)
-
-	# Courthouse and law status in top bar (T-025).
 	lbl_court = _make_label("Court: 0, crime 0, curfew off (U)")
-	top_bar.add_child(lbl_court)
 
 	# Debug overlay label (developer tools, T-020). Visible only when debug mode is on.
 	debug_overlay = _make_label("Debug: off")
@@ -291,19 +340,19 @@ func _ready() -> void:
 	dashboard_panel.anchor_left = 1.0
 	dashboard_panel.anchor_right = 1.0
 	dashboard_panel.offset_left = -260.0
-	dashboard_panel.offset_top = 160.0
+	dashboard_panel.offset_top = 120.0
 	dashboard_panel.offset_right = -8.0
-	dashboard_panel.offset_bottom = 320.0
+	dashboard_panel.offset_bottom = 420.0
 	dashboard_panel.visible = false
 	add_child(dashboard_panel)
 	var dash_box := VBoxContainer.new()
 	dashboard_panel.add_child(dash_box)
-	dash_box.add_child(_make_label("Dashboard (F2)"))
+	dash_box.add_child(_make_label("Info (F2)"))
 	lbl_dash_money = _make_label("Money: 0")
 	lbl_dash_income = _make_label("Income: 0")
 	lbl_dash_passerbys = _make_label("Passerbys: 0")
 	lbl_dash_pop = _make_label("Population: 0")
-	for l in [lbl_dash_money, lbl_dash_income, lbl_dash_passerbys, lbl_dash_pop]:
+	for l in [lbl_dash_money, lbl_dash_income, lbl_dash_passerbys, lbl_dash_pop, lbl_sound, lbl_trade, lbl_court]:
 		dash_box.add_child(l)
 
 	# Alert bar at the bottom.
@@ -321,6 +370,61 @@ func _make_label(text: String) -> Label:
 	l.text = text
 	l.custom_minimum_size = Vector2(120, 0)
 	return l
+
+func get_help_text() -> String:
+	return "\n".join(HELP_LINES)
+
+func toggle_help() -> void:
+	help_open = not help_open
+	if help_panel != null:
+		help_panel.visible = help_open
+	if lbl_help != null:
+		lbl_help.text = get_help_text()
+
+func get_build_prompt_text() -> String:
+	if _main == null:
+		return ""
+	var bm: String = str(_main.build_mode)
+	if bm == "":
+		return ""
+	var nm: String = str(BUILD_NAMES.get(bm, bm.capitalize()))
+	return "Placing %s - click a tile, Esc to cancel" % nm
+
+func get_hover_info(cell: Vector2i) -> String:
+	if _grid == null or _main == null:
+		return ""
+	if not ("buildings" in _grid):
+		return ""
+	var b: Dictionary = _grid.buildings
+	if not b.has(cell):
+		return ""
+	var btype: String = str(b[cell])
+	match btype:
+		"inn":
+			var lvl: int = _main.get_inn_level() if _main.has_method("get_inn_level") else 1
+			var rooms: int = _main.get_inn_rooms() if _main.has_method("get_inn_rooms") else 0
+			var occ: int = _main.get_inn_occupied() if _main.has_method("get_inn_occupied") else 0
+			var appeal: float = _main.get_inn_appeal() if _main.has_method("get_inn_appeal") else 1.0
+			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f" % [cell.x, cell.y, lvl, occ, rooms, appeal]
+		"tavern":
+			var ti: int = int(_main.get_tavern_income()) if _main.has_method("get_tavern_income") else 0
+			return "Tavern (%d,%d) - sells ale; a visit pays %d" % [cell.x, cell.y, ti]
+		"market":
+			var mi: int = int(_main.get_market_income()) if _main.has_method("get_market_income") else 0
+			return "Market (%d,%d) - sells goods; a visit pays %d" % [cell.x, cell.y, mi]
+		"housing":
+			return "Housing (%d,%d) - homes for residents" % [cell.x, cell.y]
+		"farm":
+			return "Farm (%d,%d) - grows grain" % [cell.x, cell.y]
+		"counting_house":
+			return "Counting House (%d,%d) - collects taxes" % [cell.x, cell.y]
+		"courthouse":
+			return "Courthouse (%d,%d) - lowers crime" % [cell.x, cell.y]
+		"town_hall":
+			return "Town Hall (%d,%d) - town center" % [cell.x, cell.y]
+		"brewery":
+			return "Brewery (%d,%d) - turns grain into ale" % [cell.x, cell.y]
+	return "%s (%d,%d)" % [btype.capitalize(), cell.x, cell.y]
 
 func get_alert_text() -> String:
 	if lbl_alerts == null:
@@ -383,6 +487,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_dashboard()
 		elif event.keycode == KEY_F3:
 			toggle_god()
+		elif event.keycode == KEY_F10:
+			toggle_help()
 		elif event.keycode == KEY_F4:
 			if _main != null and _main.has_method("grant_money") and _main.is_god_mode():
 				_main.grant_money(1000)
@@ -407,11 +513,15 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_speed, "Speed: %dx%s" % [int(_ts.speed), " (paused)" if _ts.paused else ""])
 	_set_text(lbl_money, "Money: %d" % _main.money)
 	if _main != null:
-		_set_text(lbl_stock, "Stock: ale %d, food %d, grain %d" % [_main.get_good_stock("ale"), _main.get_good_stock("food"), _main.get_good_stock("grain")])
-		var bm: String = _main.build_mode
-		_set_text(lbl_build, "Build: %s" % (bm if bm != "" else "none"))
+		_set_text(lbl_build, get_build_prompt_text())
 	_set_text(lbl_pop, "Population: %d" % _main.population)
 	_set_text(lbl_happy, "Happiness: %d" % int(_main.happiness))
+	# T-060: hover info for the building under the mouse.
+	if lbl_hover != null and _grid != null and _main != null:
+		var hover_cell: Vector2i = _grid.world_to_cell(_main.get_global_mouse_position())
+		var hover_text: String = get_hover_info(hover_cell)
+		_set_text(lbl_hover, hover_text)
+		lbl_hover.visible = hover_text != ""
 	# Tutorial hint: guided objectives (Phase 12, T-028).
 	if lbl_hint != null and _main != null and _main.has_method("get_tutorial_text"):
 		_set_text(lbl_hint, _main.get_tutorial_text())
