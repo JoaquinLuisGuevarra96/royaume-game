@@ -1862,6 +1862,7 @@ func _init():
 	# Behavior: passerby wish, road, reach and path (T-057).
 	var t057_markers: Array = []
 	var t058_markers: Array = []
+	var t049_markers: Array = []
 	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
 		var t057_fail_start: int = failures.size()
 		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
@@ -2092,6 +2093,119 @@ func _init():
 	else:
 		failures.append("T-058 camera node missing")
 
+	# Behavior: game speed scales walking and spawning (T-049).
+	if passerbys != null and ts != null and grid != null and passerbys.has_method("spawn_one") and instance.has_method("spawn_resident_entity"):
+		var t049_speed: float = ts.speed
+		var t049_paused: bool = ts.paused
+		var t049_researched: Array = instance.researched.duplicate()
+		var t049_market: bool = instance.market_day_active
+		instance.researched = []
+		instance.market_day_active = false
+		# AC-1: passerby walk speed follows game speed, and pause stops it.
+		var f49a: int = failures.size()
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		ts.paused = false
+		ts.speed = 1.0
+		var p49 = passerbys.spawn_one("inn")
+		if p49 == null:
+			failures.append("T-049 spawn_one('inn') returned null")
+		else:
+			var x49: float = p49.position.x
+			p49._process(0.5)
+			var d49_1: float = p49.position.x - x49
+			p49.position = Vector2(x49, p49.position.y)
+			ts.speed = 2.0
+			p49._process(0.5)
+			var d49_2: float = p49.position.x - x49
+			p49.position = Vector2(x49, p49.position.y)
+			ts.speed = 4.0
+			p49._process(0.5)
+			var d49_4: float = p49.position.x - x49
+			p49.position = Vector2(x49, p49.position.y)
+			ts.paused = true
+			p49._process(0.5)
+			var d49_p: float = p49.position.x - x49
+			ts.paused = false
+			if d49_1 <= 0.0:
+				failures.append("T-049 passerby did not move at 1x (d=%f)" % d49_1)
+			if absf(d49_2 - d49_1 * 2.0) > 0.001:
+				failures.append("T-049 passerby speed at 2x wrong (1x=%f 2x=%f)" % [d49_1, d49_2])
+			if absf(d49_4 - d49_1 * 4.0) > 0.001:
+				failures.append("T-049 passerby speed at 4x wrong (1x=%f 4x=%f)" % [d49_1, d49_4])
+			if absf(d49_p) > 0.001:
+				failures.append("T-049 passerby moved while paused")
+		_t057_clear_passers(passerbys)
+		ts.speed = 1.0
+		if failures.size() == f49a:
+			t049_markers.append("T-049 AC-1 PASS")
+		# AC-2: spawner rate follows game speed, and pause stops it.
+		var f49b: int = failures.size()
+		_t057_clear_passers(passerbys)
+		ts.paused = false
+		ts.speed = 1.0
+		passerbys._timer = 0.0
+		var dt49 := 1.0 / 60.0
+		for i in range(630):
+			passerbys._process(dt49)
+		var n49_1: int = passerbys.get_child_count()
+		_t057_clear_passers(passerbys)
+		ts.speed = 2.0
+		passerbys._timer = 0.0
+		for i in range(630):
+			passerbys._process(dt49)
+		var n49_2: int = passerbys.get_child_count()
+		_t057_clear_passers(passerbys)
+		ts.paused = true
+		passerbys._timer = 0.0
+		for i in range(630):
+			passerbys._process(dt49)
+		var n49_p: int = passerbys.get_child_count()
+		ts.paused = false
+		ts.speed = 1.0
+		_t057_clear_passers(passerbys)
+		if n49_1 <= 0:
+			failures.append("T-049 spawner did not spawn at 1x")
+		elif n49_2 != n49_1 * 2:
+			failures.append("T-049 spawner rate at 2x wrong (1x=%d 2x=%d)" % [n49_1, n49_2])
+		if n49_p != 0:
+			failures.append("T-049 spawner spawned while paused")
+		if failures.size() == f49b:
+			t049_markers.append("T-049 AC-2 PASS")
+		# AC-3: resident walk speed follows game speed, and pause stops it.
+		var f49c: int = failures.size()
+		instance.clear_resident_entities()
+		ts.paused = false
+		ts.speed = 1.0
+		var r49 = instance.spawn_resident_entity(Vector2(100.0, 100.0), 2)
+		if r49 == null:
+			failures.append("T-049 spawn_resident_entity returned null")
+		else:
+			r49._process(0.5)
+			var rd1: float = r49.position.x - 100.0
+			r49.position = Vector2(100.0, 100.0)
+			ts.speed = 2.0
+			r49._process(0.5)
+			var rd2: float = r49.position.x - 100.0
+			r49.position = Vector2(100.0, 100.0)
+			ts.paused = true
+			r49._process(0.5)
+			var rdp: float = r49.position.x - 100.0
+			ts.paused = false
+			if rd1 <= 0.0:
+				failures.append("T-049 resident did not move at 1x")
+			if absf(rd2 - rd1 * 2.0) > 0.001:
+				failures.append("T-049 resident speed at 2x wrong (1x=%f 2x=%f)" % [rd1, rd2])
+			if absf(rdp) > 0.001:
+				failures.append("T-049 resident moved while paused")
+		instance.clear_resident_entities()
+		if failures.size() == f49c:
+			t049_markers.append("T-049 AC-3 PASS")
+		instance.researched = t049_researched
+		instance.market_day_active = t049_market
+		ts.speed = t049_speed
+		ts.paused = t049_paused
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return
@@ -2099,6 +2213,8 @@ func _init():
 	for m in t057_markers:
 		print(m)
 	for m in t058_markers:
+		print(m)
+	for m in t049_markers:
 		print(m)
 	print("SMOKE PASS")
 	quit(0)

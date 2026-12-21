@@ -28,7 +28,8 @@ func _process(delta: float) -> void:
 	var interval := SPAWN_INTERVAL
 	if main_node != null and main_node.has_method("get_spawn_interval"):
 		interval = main_node.get_spawn_interval()
-	_timer += delta
+	# T-049: game speed scales spawning, not only the clock.
+	_timer += delta * (float(time_sys.speed) if time_sys != null else 1.0)
 	if _timer >= interval:
 		_timer -= interval
 		spawn_one()

@@ -42,6 +42,8 @@ func set_direction_8(index: int) -> void:
 func _process(delta: float) -> void:
 	if time_sys != null and time_sys.paused:
 		return
-	position += unit_direction * SPEED * delta
+	# T-049: game speed scales walking, not only the clock.
+	var sim_delta: float = delta * (float(time_sys.speed) if time_sys != null else 1.0)
+	position += unit_direction * SPEED * sim_delta
 	if position.x < -MARGIN or position.x > GRID_W * CELL_SIZE + MARGIN or position.y < -MARGIN or position.y > GRID_H * CELL_SIZE + MARGIN:
 		queue_free()
