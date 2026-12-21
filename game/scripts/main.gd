@@ -247,8 +247,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if build_mode != "" and g.has_method("place_building"):
 				try_place_building(cell, build_mode)
 				build_mode = ""
-			else:
-				g.place_tile(cell)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if ts != null:
 			match event.keycode:
