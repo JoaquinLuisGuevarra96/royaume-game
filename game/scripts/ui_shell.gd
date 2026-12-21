@@ -43,6 +43,10 @@ var lbl_inn_occupied: Label
 var lbl_inn_appeal: Label
 # Performance pass (T-033): skip work for hidden panels.
 var _tech_sig: String = ""
+# T-064: visible coin feedback.
+var _last_money: int = -1
+var _money_flash: float = 0.0
+var _money_flash_color: Color = Color.WHITE
 
 const HELP_LINES := [
 	"Help (F10 to close)",
@@ -525,17 +529,30 @@ func _process(_delta: float) -> void:
 	if _ts != null:
 		_set_text(lbl_date, "Day %d, %02d:%02d" % [_ts.day, int(_ts.hour), int((_ts.hour - int(_ts.hour)) * 60)])
 		_set_text(lbl_speed, "Speed: %dx%s" % [int(_ts.speed), " (paused)" if _ts.paused else ""])
+	# T-064: flash the money label when coins change.
+	if _last_money >= 0 and _main.money != _last_money:
+		_money_flash = 0.4
+		_money_flash_color = Color(0.3, 0.9, 0.4) if _main.money > _last_money else Color(0.95, 0.35, 0.35)
+	_last_money = _main.money
 	_set_text(lbl_money, "Money: %d" % _main.money)
+	if _money_flash > 0.0:
+		_money_flash -= _delta
+		if lbl_money != null:
+			lbl_money.modulate = _money_flash_color.lerp(Color.WHITE, 1.0 - (_money_flash / 0.4))
+	else:
+		if lbl_money != null:
+			lbl_money.modulate = Color.WHITE
 	if _main != null:
 		_set_text(lbl_build, get_build_prompt_text())
 	_set_text(lbl_pop, "Population: %d" % _main.population)
 	_set_text(lbl_happy, "Happiness: %d" % int(_main.happiness))
 	# T-060: hover info for the building under the mouse.
+	# T-064: hide hover while the budget panel is open to avoid overlap.
 	if lbl_hover != null and _grid != null and _main != null:
 		var hover_cell: Vector2i = _grid.world_to_cell(_main.get_global_mouse_position())
 		var hover_text: String = get_hover_info(hover_cell)
 		_set_text(lbl_hover, hover_text)
-		lbl_hover.visible = hover_text != ""
+		lbl_hover.visible = hover_text != "" and not budget_open
 	# Tutorial hint: guided objectives (Phase 12, T-028).
 	if lbl_hint != null and _main != null and _main.has_method("get_tutorial_text"):
 		_set_text(lbl_hint, _main.get_tutorial_text())
