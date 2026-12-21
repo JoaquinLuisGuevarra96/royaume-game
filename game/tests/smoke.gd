@@ -69,8 +69,8 @@ func _init():
 					zone_found = true
 				if t.find("Restock") >= 0 or t.find("Sell") >= 0 or t.find("Curfew") >= 0 or t.find("Budget") >= 0 or t.find("Tech") >= 0:
 					action_found = true
-			if not zone_found:
-				failures.append("build menu missing zone entries")
+			if zone_found:
+				failures.append("build menu has zone entries (T-059 removed zoning)")
 			if not action_found:
 				failures.append("build menu missing action entries")
 
@@ -658,36 +658,6 @@ func _init():
 		instance.researched = []
 	else:
 		failures.append("tech tree API missing")
-
-	# Behavior: zoning (T-011).
-	if grid != null and grid.has_method("set_zone") and grid.has_method("get_zone") and grid.has_method("get_zones"):
-		var zcell1 := Vector2i(1, 1)
-		var zcell2 := Vector2i(2, 1)
-		var zcell3 := Vector2i(3, 1)
-		grid.set_zone(zcell1, "residential")
-		grid.set_zone(zcell2, "commercial")
-		grid.set_zone(zcell3, "farming")
-		if grid.get_zone(zcell1) != "residential":
-			failures.append("residential zone not stored")
-		if grid.get_zone(zcell2) != "commercial":
-			failures.append("commercial zone not stored")
-		if grid.get_zone(zcell3) != "farming":
-			failures.append("farming zone not stored")
-		var zclear := Vector2i(4, 1)
-		grid.set_zone(zclear, "residential")
-		grid.set_zone(zclear, "")
-		if grid.get_zone(zclear) != "":
-			failures.append("zone clear did not erase")
-		if instance.save_game():
-			grid.zones.clear()
-			if not instance.load_game():
-				failures.append("load_game failed for zone check")
-			elif grid.get_zone(zcell1) != "residential" or grid.get_zone(zcell2) != "commercial" or grid.get_zone(zcell3) != "farming":
-				failures.append("zones did not persist across save/load")
-		else:
-			failures.append("save_game failed for zone check")
-	else:
-		failures.append("zoning API missing")
 
 	# Behavior: inn goods and stock (T-012).
 	if instance.has_method("restock_inn"):
@@ -1863,6 +1833,7 @@ func _init():
 	var t057_markers: Array = []
 	var t058_markers: Array = []
 	var t049_markers: Array = []
+	var t059_markers: Array = []
 	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
 		var t057_fail_start: int = failures.size()
 		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
@@ -2206,6 +2177,61 @@ func _init():
 		ts.speed = t049_speed
 		ts.paused = t049_paused
 
+	# Behavior: zoning removed for now (T-059).
+	if grid != null and ui != null:
+		var t059_saved_mode: String = instance.build_mode
+		# AC-1: no zone buttons, no Zone label, R/C/F/X do nothing.
+		var f59a: int = failures.size()
+		var bm59 = ui.get_node_or_null("BuildMenu")
+		if bm59 != null:
+			for c59 in bm59.find_children("*", "Button", true, false):
+				var t59: String = c59.text
+				if t59.find("Residential") >= 0 or t59.find("Commercial") >= 0 or t59.find("Farming") >= 0 or t59.find("Clear (") >= 0:
+					failures.append("T-059 zone button still in build menu: " + t59)
+		if ui.get("lbl_zone") != null:
+			failures.append("T-059 Zone label still exists")
+		for k59 in [KEY_R, KEY_C, KEY_F, KEY_X]:
+			instance.build_mode = ""
+			var ev59 := InputEventKey.new()
+			ev59.keycode = k59
+			ev59.pressed = true
+			instance._unhandled_input(ev59)
+			if instance.build_mode != "":
+				failures.append("T-059 key %d entered build mode %s" % [k59, instance.build_mode])
+		instance.build_mode = t059_saved_mode
+		if failures.size() == f59a:
+			t059_markers.append("T-059 AC-1 PASS")
+		# AC-2: no zone store or overlay; an old save with zone entries still loads.
+		var f59b: int = failures.size()
+		if grid.get("zones") != null:
+			failures.append("T-059 grid still stores zones")
+		for m59 in ["set_zone", "get_zone", "get_zones", "load_zones_from_array"]:
+			if grid.has_method(m59):
+				failures.append("T-059 grid still has " + m59)
+		var slot59: int = 97
+		if not instance.save_game(slot59):
+			failures.append("T-059 save_game failed")
+		else:
+			var sp59: String = ProjectSettings.globalize_path("user://save_%d.json" % slot59)
+			var f59 := FileAccess.open(sp59, FileAccess.READ)
+			if f59 == null:
+				failures.append("T-059 could not read saved file")
+			else:
+				var d59 = JSON.parse_string(f59.get_as_text())
+				f59.close()
+				if d59 is Dictionary:
+					d59["zones"] = [{"x": 1, "y": 1, "zone": "residential"}, {"x": 2, "y": 1, "zone": "commercial"}]
+					var w59 := FileAccess.open(sp59, FileAccess.WRITE)
+					w59.store_string(JSON.stringify(d59))
+					w59.close()
+					if not instance.load_game(slot59):
+						failures.append("T-059 old save with zone entries did not load")
+				else:
+					failures.append("T-059 saved file is not a dictionary")
+			DirAccess.remove_absolute(sp59)
+		if failures.size() == f59b:
+			t059_markers.append("T-059 AC-2 PASS")
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return
@@ -2215,6 +2241,8 @@ func _init():
 	for m in t058_markers:
 		print(m)
 	for m in t049_markers:
+		print(m)
+	for m in t059_markers:
 		print(m)
 	print("SMOKE PASS")
 	quit(0)

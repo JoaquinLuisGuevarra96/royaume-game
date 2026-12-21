@@ -17,7 +17,6 @@ var tech_panel: PanelContainer
 var tech_open: bool = false
 var lbl_techs: Dictionary = {}
 var btn_techs: Dictionary = {}
-var lbl_zone: Label
 var lbl_stock: Label
 var lbl_build: Label
 var lbl_alerts: Label
@@ -54,10 +53,9 @@ func _ready() -> void:
 	lbl_happy = _make_label("Happiness: 0")
 	lbl_date = _make_label("Day 1, 08:00")
 	lbl_speed = _make_label("Speed: 1x")
-	lbl_zone = _make_label("Zone: none")
 	lbl_stock = _make_label("Stock: 0/0")
 	lbl_build = _make_label("Build: none (I inn, V tavern, M market, H housing, G farm)")
-	for l in [lbl_money, lbl_pop, lbl_happy, lbl_date, lbl_speed, lbl_zone, lbl_stock, lbl_build]:
+	for l in [lbl_money, lbl_pop, lbl_happy, lbl_date, lbl_speed, lbl_stock, lbl_build]:
 		top_bar.add_child(l)
 
 	# Budget view: toggled with B (D-008).
@@ -140,24 +138,6 @@ func _ready() -> void:
 		btn.pressed.connect(func():
 			if _main != null:
 				_main.build_mode = btype
-		)
-		build_box.add_child(btn)
-
-	# Zones section: paint tiles as zones (primary path, keys stay as shortcuts).
-	build_box.add_child(_make_label("Zones"))
-	var zone_items := [
-		["Residential (R)", "zone_residential"],
-		["Commercial (C)", "zone_commercial"],
-		["Farming (F)", "zone_farming"],
-		["Clear (X)", "zone_clear"],
-	]
-	for item in zone_items:
-		var btn := Button.new()
-		btn.text = item[0]
-		var ztype: String = item[1]
-		btn.pressed.connect(func():
-			if _main != null:
-				_main.build_mode = ztype
 		)
 		build_box.add_child(btn)
 
@@ -426,11 +406,6 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_date, "Day %d, %02d:%02d" % [_ts.day, int(_ts.hour), int((_ts.hour - int(_ts.hour)) * 60)])
 		_set_text(lbl_speed, "Speed: %dx%s" % [int(_ts.speed), " (paused)" if _ts.paused else ""])
 	_set_text(lbl_money, "Money: %d" % _main.money)
-	var zm: String = _main.build_mode if _main != null else ""
-	if zm.begins_with("zone_"):
-		_set_text(lbl_zone, "Zone: %s" % zm.substr(5))
-	else:
-		_set_text(lbl_zone, "Zone: none")
 	if _main != null:
 		_set_text(lbl_stock, "Stock: ale %d, food %d, grain %d" % [_main.get_good_stock("ale"), _main.get_good_stock("food"), _main.get_good_stock("grain")])
 		var bm: String = _main.build_mode
