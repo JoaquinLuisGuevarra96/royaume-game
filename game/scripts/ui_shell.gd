@@ -59,7 +59,6 @@ const INCOME_FLOAT_DURATION := 0.9
 const INCOME_FLOAT_RISE := 36.0
 # T-047: warning markers above buildings with a stock shortage or other alert.
 var _warning_markers: Dictionary = {}
-var _warning_reasons: Dictionary = {}
 
 const HELP_LINES := [
 	"Help (F10 to close)",
@@ -115,12 +114,12 @@ func _ready() -> void:
 		top_bar.add_child(l)
 	add_child(lbl_goal)
 
-	# T-047: stock display for each good.
+	# T-047: stock display for each good (below the top bar, right of the sidebar).
 	lbl_stock = _make_label("Stock: ale 0, food 0, grain 0")
 	lbl_stock.offset_top = 32.0
 	lbl_stock.offset_bottom = 52.0
-	lbl_stock.offset_left = 8.0
-	lbl_stock.offset_right = 220.0
+	lbl_stock.offset_left = 220.0
+	lbl_stock.offset_right = 432.0
 	add_child(lbl_stock)
 
 	# Budget view: toggled with B (D-008).
@@ -586,6 +585,15 @@ func show_income_at(cell: Vector2i, amount: int) -> void:
 	tween.parallel().tween_property(lbl, "modulate:a", 0.0, INCOME_FLOAT_DURATION)
 	tween.finished.connect(lbl.queue_free)
 
+func _world_to_screen(world_pos: Vector2) -> Vector2:
+	var cam = _main.get_viewport().get_camera_2d()
+	if cam == null:
+		return world_pos
+	var viewport_size: Vector2 = _main.get_viewport().get_visible_rect().size
+	var relative: Vector2 = world_pos - cam.global_position
+	relative = relative.rotated(-cam.rotation) * cam.zoom.x
+	return relative + viewport_size * 0.5
+
 func _update_warning_markers() -> void:
 	if _grid == null or not is_instance_valid(_grid) or _main == null:
 		return
@@ -594,8 +602,7 @@ func _update_warning_markers() -> void:
 	var targets: Dictionary = {}
 	if _grid.has_method("get_unreachable_businesses"):
 		for b in _grid.get_unreachable_businesses():
-			var cell := Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))
-			targets[cell] = str(b.get("problem", "cannot get visitors"))
+			targets[Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))] = str(b.get("problem", "cannot get visitors"))
 	var buildings: Dictionary = _grid.buildings
 	var ale_low: bool = _main.get_good_stock("ale") <= 0
 	var food_low: bool = (_main.get_good_stock("food") + _main.get_good_stock("grain")) <= 0
@@ -618,26 +625,20 @@ func _update_warning_markers() -> void:
 			lbl.text = "!"
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			lbl.add_theme_font_size_override("font_size", 28)
-			lbl.add_theme_color_override("font_color", Color(1.0, 0.15, 0.15, 1.0))
-			lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 1.0))
-			lbl.add_theme_constant_override("outline_size", 6)
+			var ls := LabelSettings.new()
+			ls.font_size = 28
+			ls.font_color = Color(1.0, 0.15, 0.15, 1.0)
+			ls.outline_size = 6
+			ls.outline_color = Color(0.0, 0.0, 0.0, 1.0)
+			lbl.label_settings = ls
 			lbl.custom_minimum_size = Vector2(32, 32)
 			lbl.z_index = 200
 			add_child(lbl)
 			_warning_markers[cell] = lbl
-		_warning_reasons[cell] = str(targets[cell])
 		var lbl: Label = _warning_markers[cell]
+		lbl.set_meta("reason", str(targets[cell]))
 		var world_pos := Vector2((cell.x + 0.5) * 64.0, (cell.y + 0.5) * 64.0)
-		var screen_pos := world_pos
-		var cam = _main.get_viewport().get_camera_2d()
-		if cam != null:
-			var viewport_size: Vector2 = _main.get_viewport().get_visible_rect().size
-			var relative: Vector2 = world_pos - cam.global_position
-			relative = relative.rotated(-cam.rotation) * cam.zoom.x
-			screen_pos = relative + viewport_size * 0.5
-		lbl.position = screen_pos + Vector2(-16.0, -48.0)
-		lbl.visible = true
+		lbl.position = _world_to_screen(world_pos) + Vector2(-16.0, -48.0)
 	# remove markers no longer needed
 	var to_remove: Array = []
 	for cell in _warning_markers:
@@ -648,7 +649,6 @@ func _update_warning_markers() -> void:
 		if is_instance_valid(lbl):
 			lbl.queue_free()
 		_warning_markers.erase(cell)
-		_warning_reasons.erase(cell)
 
 func _process(_delta: float) -> void:
 	if _main == null:
@@ -691,8 +691,10 @@ func _process(_delta: float) -> void:
 	if lbl_hover != null and _grid != null and _main != null:
 		var hover_cell: Vector2i = _grid.world_to_cell(_main.get_global_mouse_position())
 		var hover_text: String = get_hover_info(hover_cell)
-		if _warning_reasons.has(hover_cell):
-			hover_text += " - warning: %s" % str(_warning_reasons[hover_cell])
+		if _warning_markers.has(hover_cell):
+			var m: Label = _warning_markers[hover_cell]
+			if is_instance_valid(m) and m.has_meta("reason"):
+				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
 		lbl_hover.visible = hover_text != "" and not budget_open
 	# Tutorial hint: guided objectives (Phase 12, T-028).
