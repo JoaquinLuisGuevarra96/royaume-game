@@ -616,8 +616,14 @@ func _update_warning_markers() -> void:
 		if not _warning_markers.has(cell):
 			var lbl := Label.new()
 			lbl.text = "!"
-			lbl.modulate = Color(1.0, 0.3, 0.3, 1.0)
-			lbl.z_index = 90
+			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			lbl.add_theme_font_size_override("font_size", 28)
+			lbl.add_theme_color_override("font_color", Color(1.0, 0.15, 0.15, 1.0))
+			lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 1.0))
+			lbl.add_theme_constant_override("outline_size", 6)
+			lbl.custom_minimum_size = Vector2(32, 32)
+			lbl.z_index = 200
 			add_child(lbl)
 			_warning_markers[cell] = lbl
 		_warning_reasons[cell] = str(targets[cell])
@@ -630,7 +636,7 @@ func _update_warning_markers() -> void:
 			var relative: Vector2 = world_pos - cam.global_position
 			relative = relative.rotated(-cam.rotation) * cam.zoom.x
 			screen_pos = relative + viewport_size * 0.5
-		lbl.position = screen_pos + Vector2(-4.0, -28.0)
+		lbl.position = screen_pos + Vector2(-16.0, -48.0)
 		lbl.visible = true
 	# remove markers no longer needed
 	var to_remove: Array = []
