@@ -151,6 +151,7 @@ func _init():
 			var rm_before: int = instance.money
 			var rp = passerbys.spawn_one()
 			if rp != null:
+				rp.wanted_type = "inn"
 				rp.position = Vector2(rcell.x * 64 + 32, rcell.y * 64 + 32)
 				rp.grid = grid
 				rp._process(0.0)
@@ -175,6 +176,7 @@ func _init():
 		var rm2: int = instance.money
 		var rp2 = passerbys.spawn_one()
 		if rp2 != null:
+			rp2.wanted_type = "inn"
 			rp2.position = Vector2(rcell.x * 64 + 32, rcell.y * 64 + 32)
 			rp2.grid = grid
 			rp2._process(0.0)
@@ -426,6 +428,7 @@ func _init():
 		var money_before: int = instance.money
 		var p2 = passerbys.spawn_one()
 		if p2 != null:
+			p2.wanted_type = "inn"
 			p2.position = Vector2(income_cell.x * 64 + 32, income_cell.y * 64 + 32)
 			p2.grid = grid
 			p2._process(0.0)
@@ -482,6 +485,7 @@ func _init():
 			grid.place_building(bcell, "inn")
 			var pb = passerbys.spawn_one()
 			if pb != null:
+				pb.wanted_type = "inn"
 				pb.position = Vector2(bcell.x * 64 + 32, bcell.y * 64 + 32)
 				pb.grid = grid
 				pb._process(0.0)
@@ -710,6 +714,7 @@ func _init():
 			var m_before: int = instance.money
 			var pb = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if pb != null:
+				pb.wanted_type = "inn"
 				pb.position = Vector2(scell.x * 64 + 32, scell.y * 64 + 32)
 				pb.grid = grid
 				pb._process(0.0)
@@ -728,6 +733,7 @@ func _init():
 			grid.place_building(scell2, "inn")
 			var pb2 = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if pb2 != null:
+				pb2.wanted_type = "inn"
 				pb2.position = Vector2(scell2.x * 64 + 32, scell2.y * 64 + 32)
 				pb2.grid = grid
 				pb2._process(0.0)
@@ -765,6 +771,7 @@ func _init():
 			var tm_before: int = instance.money
 			var tp = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if tp != null:
+				tp.wanted_type = "tavern"
 				tp.position = Vector2(tcell.x * 64 + 32, tcell.y * 64 + 32)
 				tp.grid = grid
 				tp._process(0.0)
@@ -780,6 +787,7 @@ func _init():
 			if tp2 != null:
 				var tcell2 := Vector2i(23, 8)
 				grid.place_building(tcell2, "tavern")
+				tp2.wanted_type = "tavern"
 				tp2.position = Vector2(tcell2.x * 64 + 32, tcell2.y * 64 + 32)
 				tp2.grid = grid
 				tp2._process(0.0)
@@ -805,6 +813,7 @@ func _init():
 			var market_before: int = instance.money
 			var mp = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if mp != null:
+				mp.wanted_type = "market"
 				mp.position = Vector2(mcell.x * 64 + 32, mcell.y * 64 + 32)
 				mp.grid = grid
 				mp._process(0.0)
@@ -1082,6 +1091,7 @@ func _init():
 		if pp != null:
 			var pcell := Vector2i(18, 8)
 			grid.place_building(pcell, "inn")
+			pp.wanted_type = "inn"
 			pp.position = Vector2(pcell.x * 64 + 32, pcell.y * 64 + 32)
 			pp.grid = grid
 			pp._process(0.0)
@@ -1100,6 +1110,7 @@ func _init():
 		if pp2 != null:
 			var pcell2 := Vector2i(19, 8)
 			grid.place_building(pcell2, "inn")
+			pp2.wanted_type = "inn"
 			pp2.position = Vector2(pcell2.x * 64 + 32, pcell2.y * 64 + 32)
 			pp2.grid = grid
 			pp2._process(0.0)
@@ -1134,6 +1145,7 @@ func _init():
 		var tm_before: int = instance.money
 		var tp = passerbys.spawn_one()
 		if tp != null:
+			tp.wanted_type = "tavern"
 			tp.position = Vector2(tcell.x * 64 + 32, tcell.y * 64 + 32)
 			tp.grid = grid
 			tp._process(0.0)
@@ -1847,13 +1859,241 @@ func _init():
 		if instance.cached_counting_houses < 0:
 			failures.append("cached counting house count is negative")
 
+	# Behavior: passerby wish, road, reach and path (T-057).
+	var t057_markers: Array = []
+	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
+		var t057_fail_start: int = failures.size()
+		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		var t057_saved_placed: Array = []
+		var t057_placed: Dictionary = grid.get_placed()
+		for pcell_saved in t057_placed:
+			var pc: Vector2i = pcell_saved
+			var pcol: Color = t057_placed[pc]
+			t057_saved_placed.append({"x": pc.x, "y": pc.y, "r": pcol.r, "g": pcol.g, "b": pcol.b})
+		var t057_money: int = instance.money
+		var t057_pop: int = instance.population
+		var t057_income: int = instance.total_income
+		var t057_goods: Dictionary = instance.town_goods.duplicate()
+
+		# AC-1: each passerby wants one type; spawner cycles inn, tavern, market;
+		# a passerby pays only at the wanted type.
+		var f1: int = failures.size()
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		instance.town_goods = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		instance.population = 0
+		passerbys._wish_index = 0
+		var w1 = passerbys.spawn_one()
+		var w2 = passerbys.spawn_one()
+		var w3 = passerbys.spawn_one()
+		var w4 = passerbys.spawn_one()
+		if w1 == null or w2 == null or w3 == null or w4 == null:
+			failures.append("T-057 spawn_one returned null")
+		elif str(w1.wanted_type) != "inn" or str(w2.wanted_type) != "tavern" or str(w3.wanted_type) != "market" or str(w4.wanted_type) != "inn":
+			failures.append("T-057 wish cycle wrong: %s %s %s %s" % [w1.wanted_type, w2.wanted_type, w3.wanted_type, w4.wanted_type])
+		_t057_clear_passers(passerbys)
+		grid.place_building(Vector2i(6, 6), "inn")
+		grid.place_building(Vector2i(10, 8), "tavern")
+		instance.money = 1000
+		var pw = passerbys.spawn_one("inn")
+		if pw == null:
+			failures.append("T-057 spawn_one('inn') returned null")
+		else:
+			var pm0: int = instance.money
+			pw.position = Vector2(10 * 64 + 32, 8 * 64 + 32)
+			pw.grid = grid
+			pw._process(0.0)
+			if instance.money != pm0:
+				failures.append("T-057 passerby paid at a tavern when it wanted an inn")
+			if pw.is_queued_for_deletion():
+				failures.append("T-057 passerby left after entering a tavern when it wanted an inn")
+			pw.position = Vector2(6 * 64 + 32, 6 * 64 + 32)
+			pw._process(0.0)
+			if instance.money <= pm0:
+				failures.append("T-057 passerby did not pay at the wanted inn")
+		if failures.size() == f1:
+			t057_markers.append("T-057 AC-1 PASS")
+
+		# AC-2: walks along the road to a matching building and pays; with no
+		# matching building it walks to the far end and leaves.
+		var f2: int = failures.size()
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		instance.money = 1000
+		grid.place_building(Vector2i(10, 8), "inn")
+		var p_road = passerbys.spawn_one("inn")
+		if p_road == null:
+			failures.append("T-057 spawn_one('inn') returned null")
+		else:
+			var m_road: int = instance.money
+			_t057_run_passerby(p_road, 25.0)
+			if instance.money <= m_road:
+				failures.append("T-057 passerby did not pay at an inn on the road row")
+			if not p_road.is_queued_for_deletion():
+				failures.append("T-057 passerby did not finish after visiting a road inn")
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		instance.money = 1000
+		grid.place_building(Vector2i(10, 8), "tavern")
+		var p_none = passerbys.spawn_one("inn")
+		if p_none == null:
+			failures.append("T-057 spawn_one('inn') returned null")
+		else:
+			var m_none: int = instance.money
+			var far_x: float = 0.0
+			var dt_none := 1.0 / 60.0
+			for i in range(1500):
+				if not is_instance_valid(p_none) or p_none.is_queued_for_deletion():
+					break
+				p_none._process(dt_none)
+				far_x = maxf(far_x, p_none.position.x)
+			if instance.money != m_none:
+				failures.append("T-057 passerby paid without a matching building")
+			if not p_none.is_queued_for_deletion():
+				failures.append("T-057 passerby did not leave the map with no matching building")
+			if far_x < 24.0 * 64.0:
+				failures.append("T-057 passerby did not reach the far end (x=%f)" % far_x)
+		if failures.size() == f2:
+			t057_markers.append("T-057 AC-2 PASS")
+
+		# AC-3: the main road on row 8 is shown and stays buildable.
+		var f3: int = failures.size()
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		if not grid.has_method("is_road_cell"):
+			failures.append("T-057 is_road_cell missing")
+		else:
+			if not grid.is_road_cell(Vector2i(5, 8)):
+				failures.append("T-057 row 8 cell is not road")
+			if grid.is_road_cell(Vector2i(5, 7)):
+				failures.append("T-057 row 7 cell is marked as road")
+		if grid.get_placed().has(Vector2i(5, 8)):
+			failures.append("T-057 road cell is stored in placed")
+		if not grid.place_building(Vector2i(5, 8), "inn"):
+			failures.append("T-057 could not place an inn on a road cell")
+		elif grid.get_reach_problem(Vector2i(5, 8)) != "":
+			failures.append("T-057 inn on a road cell is not reachable")
+		if failures.size() == f3:
+			t057_markers.append("T-057 AC-3 PASS")
+
+		# AC-4: a passerby visits and pays at an inn off the road row (row 6).
+		var f4: int = failures.size()
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		instance.money = 1000
+		grid.place_building(Vector2i(12, 6), "inn")
+		if grid.is_road_cell(Vector2i(12, 6)) or grid.get_reach_problem(Vector2i(12, 6)) != "":
+			failures.append("T-057 off-road test inn is not off-road and reachable")
+		var p_off = passerbys.spawn_one("inn")
+		if p_off == null:
+			failures.append("T-057 spawn_one('inn') returned null")
+		else:
+			var m_off: int = instance.money
+			_t057_run_passerby(p_off, 30.0)
+			if instance.money <= m_off:
+				failures.append("T-057 passerby did not pay at an inn off the road row")
+			if not p_off.is_queued_for_deletion():
+				failures.append("T-057 passerby did not finish after visiting an off-road inn")
+		if failures.size() == f4:
+			t057_markers.append("T-057 AC-4 PASS")
+
+		# AC-5: clear alert when a business is too far or blocked; none when reachable.
+		var f5: int = failures.size()
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		grid.place_building(Vector2i(5, 1), "inn")
+		ui._process(0.0)
+		var a_far: String = ui.get_alert_text()
+		if a_far.find("cannot get visitors") < 0 or a_far.find("too far from the road") < 0:
+			failures.append("T-057 no clear alert for a far inn: " + a_far)
+		_t057_clear_grid(grid)
+		grid.place_building(Vector2i(5, 6), "inn")
+		grid.place_building(Vector2i(5, 7), "housing")
+		ui._process(0.0)
+		var a_block: String = ui.get_alert_text()
+		if a_block.find("cannot get visitors") < 0 or a_block.find("path blocked") < 0:
+			failures.append("T-057 no clear alert for a blocked inn: " + a_block)
+		grid.remove_building(Vector2i(5, 7))
+		grid.place_tile(Vector2i(5, 7))
+		ui._process(0.0)
+		var a_tile: String = ui.get_alert_text()
+		if a_tile.find("path blocked") < 0:
+			failures.append("T-057 no clear alert for an inn blocked by a painted tile: " + a_tile)
+		grid.remove_tile(Vector2i(5, 7))
+		ui._process(0.0)
+		var a_ok: String = ui.get_alert_text()
+		if a_ok.find("cannot get visitors") >= 0:
+			failures.append("T-057 alert shown for a reachable inn: " + a_ok)
+		if failures.size() == f5:
+			t057_markers.append("T-057 AC-5 PASS")
+
+		# AC-6: reachable inn, speed 1x, first visit and income within 60 s.
+		var f6: int = failures.size()
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		instance.money = 1000
+		instance.population = 0
+		instance.town_goods = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		grid.place_building(Vector2i(8, 6), "inn")
+		if ts != null:
+			ts.paused = false
+			ts.speed = 1.0
+		passerbys._timer = 0.0
+		passerbys._wish_index = 0
+		var m_start: int = instance.money
+		var dt6 := 1.0 / 60.0
+		var visited_in_minute: bool = false
+		for i in range(3600):
+			passerbys._process(dt6)
+			for c in passerbys.get_children():
+				if not c.is_queued_for_deletion():
+					c._process(dt6)
+			if instance.money > m_start:
+				visited_in_minute = true
+				break
+		if not visited_in_minute:
+			failures.append("T-057 no visit and income within 60 simulated seconds at 1x")
+		if failures.size() == f6:
+			t057_markers.append("T-057 AC-6 PASS")
+
+		# AC-7: all T-057 checks ran and the off-road smoke set is complete.
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		grid.load_buildings_from_array(t057_saved_buildings)
+		grid.load_placed_from_array(t057_saved_placed)
+		instance.money = t057_money
+		instance.population = t057_pop
+		instance.total_income = t057_income
+		instance.town_goods = t057_goods
+		if failures.size() == t057_fail_start and t057_markers.size() == 6:
+			t057_markers.append("T-057 AC-7 PASS")
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return
 
+	for m in t057_markers:
+		print(m)
 	print("SMOKE PASS")
 	quit(0)
 
 func _fail(reason: String):
 	print("SMOKE FAIL: " + reason)
 	quit(1)
+
+func _t057_clear_passers(passerbys: Node) -> void:
+	for c in passerbys.get_children():
+		passerbys.remove_child(c)
+		c.queue_free()
+
+func _t057_clear_grid(grid: Node) -> void:
+	grid.load_buildings_from_array([])
+	grid.load_placed_from_array([])
+
+func _t057_run_passerby(p: Node, seconds: float) -> void:
+	var dt := 1.0 / 60.0
+	var frames := int(seconds / dt)
+	for i in range(frames):
+		if not is_instance_valid(p) or p.is_queued_for_deletion():
+			return
+		p._process(dt)

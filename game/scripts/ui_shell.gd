@@ -2,6 +2,7 @@ extends CanvasLayer
 
 var _main: Node
 var _ts: Node
+var _grid: Node
 var lbl_money: Label
 var lbl_pop: Label
 var lbl_happy: Label
@@ -419,6 +420,8 @@ func _process(_delta: float) -> void:
 			return
 	if _ts == null or not is_instance_valid(_ts):
 		_ts = _main.get_node_or_null("TimeSystem")
+	if _grid == null or not is_instance_valid(_grid):
+		_grid = _main.get_node_or_null("GridMap")
 	if _ts != null:
 		_set_text(lbl_date, "Day %d, %02d:%02d" % [_ts.day, int(_ts.hour), int((_ts.hour - int(_ts.hour)) * 60)])
 		_set_text(lbl_speed, "Speed: %dx%s" % [int(_ts.speed), " (paused)" if _ts.paused else ""])
@@ -513,6 +516,10 @@ func _process(_delta: float) -> void:
 			alerts.append("Low money")
 		if _main.happiness < 40.0 or (_main.has_method("get_unemployed_count") and _main.get_unemployed_count() > 0):
 			alerts.append("Unhappy residents")
+		# T-057: clear signal when a business cannot get visitors.
+		if _grid != null and _grid.has_method("get_unreachable_businesses"):
+			for b in _grid.get_unreachable_businesses():
+				alerts.append("%s (%d,%d) cannot get visitors: %s" % [str(b.get("type", "building")).capitalize(), int(b.get("x", 0)), int(b.get("y", 0)), str(b.get("problem", ""))])
 		if alerts.is_empty():
 			_set_text(lbl_alerts, "Alerts: none")
 		else:
