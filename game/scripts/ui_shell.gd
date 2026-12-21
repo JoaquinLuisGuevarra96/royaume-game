@@ -469,17 +469,17 @@ func get_hover_info(cell: Vector2i) -> String:
 			var rooms: int = _main.get_inn_rooms() if _main.has_method("get_inn_rooms") else 0
 			var occ: int = _main.get_inn_occupied() if _main.has_method("get_inn_occupied") else 0
 			var appeal: float = _main.get_inn_appeal() if _main.has_method("get_inn_appeal") else 1.0
-			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f" % [cell.x, cell.y, lvl, occ, rooms, appeal]
+			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f (stock: ale %d, food %d)" % [cell.x, cell.y, lvl, occ, rooms, appeal, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
 		"tavern":
 			var ti: int = int(_main.get_tavern_income()) if _main.has_method("get_tavern_income") else 0
-			return "Tavern (%d,%d) - sells ale; a visit pays %d" % [cell.x, cell.y, ti]
+			return "Tavern (%d,%d) - sells ale; a visit pays %d (stock: ale %d, food %d)" % [cell.x, cell.y, ti, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
 		"market":
 			var mi: int = int(_main.get_market_income()) if _main.has_method("get_market_income") else 0
 			return "Market (%d,%d) - sells goods; a visit pays %d" % [cell.x, cell.y, mi]
 		"housing":
 			return "Housing (%d,%d) - homes for residents" % [cell.x, cell.y]
 		"farm":
-			return "Farm (%d,%d) - grows grain" % [cell.x, cell.y]
+			return "Farm (%d,%d) - grows grain (stock: grain %d)" % [cell.x, cell.y, _main.get_building_stock(cell, "grain")]
 		"counting_house":
 			return "Counting House (%d,%d) - collects taxes" % [cell.x, cell.y]
 		"courthouse":
@@ -487,7 +487,7 @@ func get_hover_info(cell: Vector2i) -> String:
 		"town_hall":
 			return "Town Hall (%d,%d) - town center" % [cell.x, cell.y]
 		"brewery":
-			return "Brewery (%d,%d) - turns grain into ale" % [cell.x, cell.y]
+			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)" % [cell.x, cell.y, _main.get_building_stock(cell, "grain"), _main.get_building_stock(cell, "ale")]
 	return "%s (%d,%d)" % [btype.capitalize(), cell.x, cell.y]
 
 func get_alert_text() -> String:
@@ -604,18 +604,24 @@ func _update_warning_markers() -> void:
 		for b in _grid.get_unreachable_businesses():
 			targets[Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))] = str(b.get("problem", "cannot get visitors"))
 	var buildings: Dictionary = _grid.buildings
-	var ale_low: bool = _main.get_good_stock("ale") <= 0
-	var food_low: bool = (_main.get_good_stock("food") + _main.get_good_stock("grain")) <= 0
-	var grain_low: bool = _main.get_good_stock("grain") <= 0
 	for cell in buildings:
 		var btype: String = str(buildings[cell])
 		var reason: String = ""
-		if (btype == "inn" or btype == "tavern") and ale_low:
-			reason = "low ale stock"
-		elif btype == "inn" and food_low:
-			reason = "low food stock"
-		elif btype == "brewery" and grain_low:
+		# Input empty warnings.
+		if btype == "brewery" and _main.get_building_stock(cell, "grain") <= 0:
 			reason = "low grain stock"
+		elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "ale") <= 0:
+			reason = "low ale stock"
+		elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "food") <= 0:
+			reason = "low food stock"
+		# Output full warnings.
+		if reason == "":
+			if btype == "farm" and _main.get_building_stock(cell, "grain") >= _main.GOOD_STOCK_CAP:
+				reason = "grain storage full"
+			elif btype == "brewery" and _main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP:
+				reason = "ale storage full"
+			elif (btype == "inn" or btype == "tavern") and (_main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP or _main.get_building_stock(cell, "food") >= _main.GOOD_STOCK_CAP):
+				reason = "storage full"
 		if reason != "":
 			targets[cell] = reason
 	# ensure markers exist and update positions
