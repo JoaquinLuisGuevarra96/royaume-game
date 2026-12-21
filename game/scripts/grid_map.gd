@@ -4,6 +4,10 @@ const CELL_SIZE := 64
 const GRID_W := 24
 const GRID_H := 16
 const SPRITE_LIFT := 8.0
+# T-057: main road on row 8; passerbys reach businesses within 4 rows of it.
+const ROAD_ROW := 8
+const ROAD_REACH_ROWS := 4
+const PASSERBY_BUSINESSES := ["inn", "tavern", "market"]
 
 var tex_inn: Texture2D
 var tex_tavern: Texture2D
@@ -44,6 +48,14 @@ func _draw() -> void:
 		draw_texture_rect(tex_grass, Rect2(0, 0, GRID_W * CELL_SIZE, GRID_H * CELL_SIZE), true)
 	else:
 		draw_rect(Rect2(0, 0, GRID_W * CELL_SIZE, GRID_H * CELL_SIZE), Color(0.42, 0.62, 0.32))
+	# T-057: draw the main road as terrain under the buildings. It is not in
+	# placed, so building placement on row 8 stays allowed.
+	for x in range(GRID_W):
+		var road_rect := Rect2(x * CELL_SIZE, ROAD_ROW * CELL_SIZE, CELL_SIZE, CELL_SIZE)
+		if tex_road != null:
+			draw_texture_rect(tex_road, road_rect, false)
+		else:
+			draw_rect(road_rect, Color(0.62, 0.52, 0.38))
 	for x in range(GRID_W + 1):
 		draw_line(Vector2(x * CELL_SIZE, 0), Vector2(x * CELL_SIZE, GRID_H * CELL_SIZE), Color(0.25, 0.25, 0.25), 1.0)
 	for y in range(GRID_H + 1):
@@ -187,6 +199,53 @@ func remove_building(cell: Vector2i) -> void:
 
 func world_to_cell(world_pos: Vector2) -> Vector2i:
 	return Vector2i(int(floor(world_pos.x / CELL_SIZE)), int(floor(world_pos.y / CELL_SIZE)))
+
+func is_road_cell(cell: Vector2i) -> bool:
+	return cell.y == ROAD_ROW and cell.x >= 0 and cell.x < GRID_W
+
+# T-057: empty when passerbys can reach the cell; otherwise the reason why not.
+func get_reach_problem(cell: Vector2i) -> String:
+	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
+		return "outside the map"
+	var dist: int = absi(cell.y - ROAD_ROW)
+	if dist == 0:
+		return ""
+	if dist > ROAD_REACH_ROWS:
+		return "too far from the road"
+	var step := 1 if cell.y > ROAD_ROW else -1
+	var y: int = ROAD_ROW + step
+	while y != cell.y:
+		var c := Vector2i(cell.x, y)
+		if buildings.has(c) or placed.has(c):
+			return "path blocked"
+		y += step
+	return ""
+
+# Nearest reachable building of the given type, or (-1, -1) when none exists.
+func find_nearest_building(btype: String, from_cell: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_cost := -1
+	for cell in buildings:
+		if str(buildings[cell]) != btype:
+			continue
+		if get_reach_problem(cell) != "":
+			continue
+		var cost: int = absi(cell.x - from_cell.x) + absi(cell.y - ROAD_ROW)
+		if best_cost < 0 or cost < best_cost or (cost == best_cost and (cell.x < best.x or (cell.x == best.x and cell.y < best.y))):
+			best_cost = cost
+			best = cell
+	return best
+
+func get_unreachable_businesses() -> Array:
+	var out: Array = []
+	for cell in buildings:
+		var bt: String = str(buildings[cell])
+		if not PASSERBY_BUSINESSES.has(bt):
+			continue
+		var problem: String = get_reach_problem(cell)
+		if problem != "":
+			out.append({"x": cell.x, "y": cell.y, "type": bt, "problem": problem})
+	return out
 
 func get_placed() -> Dictionary:
 	return placed.duplicate()
