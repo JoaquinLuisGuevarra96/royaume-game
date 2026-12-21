@@ -6,6 +6,10 @@ const ZOOM_MIN := 0.5
 const ZOOM_MAX := 2.0
 const ROTATE_STEP := PI / 4.0  # 45 degrees; 8 directions.
 
+func _ready() -> void:
+	# T-058: Camera2D ignores rotation by default; apply the Q/E rotation to the view.
+	ignore_rotation = false
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:

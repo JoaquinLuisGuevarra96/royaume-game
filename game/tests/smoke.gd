@@ -1861,6 +1861,7 @@ func _init():
 
 	# Behavior: passerby wish, road, reach and path (T-057).
 	var t057_markers: Array = []
+	var t058_markers: Array = []
 	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
 		var t057_fail_start: int = failures.size()
 		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
@@ -2068,11 +2069,36 @@ func _init():
 		if failures.size() == t057_fail_start and t057_markers.size() == 6:
 			t057_markers.append("T-057 AC-7 PASS")
 
+	# Behavior: camera rotation applies to the view (T-058).
+	if cam != null and cam.has_method("_unhandled_input"):
+		var f58: int = failures.size()
+		if bool(cam.get("ignore_rotation")):
+			failures.append("T-058 camera view ignores rotation (ignore_rotation is true)")
+		var rot58: float = cam.rotation
+		var k58q := InputEventKey.new()
+		k58q.keycode = KEY_Q
+		k58q.pressed = true
+		cam._unhandled_input(k58q)
+		if absf(cam.rotation - (rot58 - PI / 4.0)) > 0.001:
+			failures.append("T-058 camera did not rotate with KEY_Q")
+		var k58e := InputEventKey.new()
+		k58e.keycode = KEY_E
+		k58e.pressed = true
+		cam._unhandled_input(k58e)
+		if absf(cam.rotation - rot58) > 0.001:
+			failures.append("T-058 camera did not rotate back with KEY_E")
+		if failures.size() == f58:
+			t058_markers.append("T-058 AC-1 PASS")
+	else:
+		failures.append("T-058 camera node missing")
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return
 
 	for m in t057_markers:
+		print(m)
+	for m in t058_markers:
 		print(m)
 	print("SMOKE PASS")
 	quit(0)
