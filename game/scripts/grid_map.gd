@@ -66,12 +66,14 @@ func _draw() -> void:
 		else:
 			var c: Color = placed[cell]
 			draw_rect(r, c)
+	# Camera rotation: keep building sprites upright (billboard).
+	var _cam = get_viewport().get_camera_2d()
+	var cam_rot: float = 0.0 if _cam == null else _cam.rotation
 	for cell in buildings:
 		var btype: String = buildings[cell]
-		# 2.5D presentation: small shadow and sprite lift.
+		# Shadow stays in world space; sprite is counter-rotated.
 		var shadow := Rect2(cell.x * CELL_SIZE + 8.0, cell.y * CELL_SIZE + CELL_SIZE - 10.0, CELL_SIZE - 16.0, 10.0)
 		draw_rect(shadow, Color(0.0, 0.0, 0.0, 0.25))
-		var r := Rect2(cell.x * CELL_SIZE, cell.y * CELL_SIZE - SPRITE_LIFT, CELL_SIZE, CELL_SIZE)
 		var tex: Texture2D = null
 		match btype:
 			"inn":
@@ -88,8 +90,10 @@ func _draw() -> void:
 				tex = tex_counting_house
 			"courthouse":
 				tex = tex_courthouse
+		var center := Vector2(cell.x * CELL_SIZE + CELL_SIZE * 0.5, cell.y * CELL_SIZE - SPRITE_LIFT + CELL_SIZE * 0.5)
+		draw_set_transform(center, cam_rot, Vector2.ONE)
 		if tex != null:
-			draw_texture_rect(tex, r, false)
+			draw_texture_rect(tex, Rect2(-CELL_SIZE * 0.5, -CELL_SIZE * 0.5, CELL_SIZE, CELL_SIZE), false)
 		else:
 			var bc: Color = Color(0.2, 0.4, 0.7)
 			match btype:
@@ -111,7 +115,8 @@ func _draw() -> void:
 					bc = Color(0.7, 0.6, 0.3)
 				"brewery":
 					bc = Color(0.55, 0.35, 0.15)
-			draw_rect(r, bc)
+			draw_rect(Rect2(-CELL_SIZE * 0.5, -CELL_SIZE * 0.5, CELL_SIZE, CELL_SIZE), bc)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func place_tile(cell: Vector2i, color: Color = Color(0.6, 0.4, 0.2)) -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:

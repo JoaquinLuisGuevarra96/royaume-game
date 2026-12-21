@@ -112,9 +112,9 @@ func _ready() -> void:
 	# Tech panel: toggled with T (T-008). One row per tech with a Research button.
 	tech_panel = PanelContainer.new()
 	tech_panel.name = "TechPanel"
-	tech_panel.offset_left = 8.0
+	tech_panel.offset_left = 224.0
 	tech_panel.offset_top = 40.0
-	tech_panel.offset_right = 560.0
+	tech_panel.offset_right = 784.0
 	tech_panel.offset_bottom = 600.0
 	tech_panel.visible = false
 	add_child(tech_panel)

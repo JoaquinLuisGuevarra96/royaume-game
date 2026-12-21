@@ -40,6 +40,10 @@ func set_direction_8(index: int) -> void:
 	unit_direction = direction
 
 func _process(delta: float) -> void:
+	# Keep the sprite upright under a rotated view.
+	var _cam = get_viewport().get_camera_2d()
+	if _cam != null and rotation != _cam.rotation:
+		rotation = _cam.rotation
 	if time_sys != null and time_sys.paused:
 		return
 	# T-049: game speed scales walking, not only the clock.

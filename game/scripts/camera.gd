@@ -21,10 +21,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_zoom_by(ZOOM_STEP)
 		elif event.keycode == KEY_MINUS:
 			_zoom_by(-ZOOM_STEP)
-		elif event.keycode == KEY_Q:
-			rotation -= ROTATE_STEP
-		elif event.keycode == KEY_E:
-			rotation += ROTATE_STEP
+		elif event.keycode == KEY_Q or event.keycode == KEY_E:
+			rotation += ROTATE_STEP if event.keycode == KEY_E else -ROTATE_STEP
+			_queue_grid_redraw()
+
+func _queue_grid_redraw() -> void:
+	var main = get_parent()
+	if main != null and main.has_node("GridMap"):
+		main.get_node("GridMap").queue_redraw()
 
 func _zoom_by(delta: float) -> void:
 	var s := clampf(zoom.x + delta, ZOOM_MIN, ZOOM_MAX)
