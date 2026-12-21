@@ -207,11 +207,11 @@ const MUSIC_VOLUME_DB := -12.0
 
 # Tutorial v2 (Phase 12, T-028): ordered guided objectives.
 const TUTORIAL_OBJECTIVES := [
-	{"id": "place_inn", "text": "Tutorial: place an inn (I) to attract passerbys."},
-	{"id": "earn_income", "text": "Tutorial: wait for passerbys to visit and earn income (goods and stocks matter)."},
-	{"id": "build_housing", "text": "Tutorial: build housing (H) for new residents."},
-	{"id": "employ_residents", "text": "Tutorial: employ residents at your businesses."},
-	{"id": "research_tech", "text": "Tutorial: open the tech panel (T) and research a tech."},
+	{"id": "place_inn", "text": "Tutorial: place an inn (I). Passerbys walk to inns and pay coins. Goods and stock keep the inn ready for visits."},
+	{"id": "earn_income", "text": "Tutorial: wait for passerbys to visit and earn income. Stock food and ale so each visit pays more coins."},
+	{"id": "build_housing", "text": "Tutorial: build housing (H) for new residents. Residents live in housing and work at your businesses."},
+	{"id": "employ_residents", "text": "Tutorial: employ residents at your businesses. Staff turns goods into stock and earns income."},
+	{"id": "research_tech", "text": "Tutorial: open the tech panel (T) and research a tech. Techs unlock new buildings and upgrades."},
 ]
 var tutorial_step: int = 0
 var tutorial_skipped: bool = false
