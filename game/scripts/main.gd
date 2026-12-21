@@ -1124,9 +1124,10 @@ func _run_consumption() -> void:
 		happiness = max(happiness - 0.5, 0.0)
 		crime = min(crime + 1.0, 100.0)
 
-func on_market_visited() -> void:
+func on_market_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	money += MARKET_INCOME
 	total_income += MARKET_INCOME
+	_show_income_at(cell, MARKET_INCOME)
 
 func buy_ale(n: int = 1) -> bool:
 	var cost: int = n * MARKET_BUY_PRICE_ALE
@@ -1177,7 +1178,7 @@ func sell_produce(n: int = 1) -> bool:
 	play_sfx("restock")
 	return true
 
-func on_tavern_visited() -> void:
+func on_tavern_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	var gain: int = get_tavern_income()
 	if get_farm_stock_total() > 0:
 		take_good("grain", 1)
@@ -1201,8 +1202,9 @@ func on_tavern_visited() -> void:
 		happiness = max(happiness - 1.0, 0.0)
 	money += gain
 	total_income += gain
+	_show_income_at(cell, gain)
 
-func on_passerby_visited() -> void:
+func on_passerby_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	var gain: int = get_income_per_visit()
 	# The inn level bonus applies only to a served visit (ale or food).
 	var level_bonus: int = (inn_level - 1) * INN_LEVEL_INCOME
@@ -1225,11 +1227,13 @@ func on_passerby_visited() -> void:
 		happiness = min(happiness + 1.0 + (inn_level - 1) * INN_LEVEL_APPEAL, 100.0)
 	elif had_none:
 		happiness = max(happiness - 1.0, 0.0)
+	var visit_total: int = gain
 	# Lodging (T-044): a fully served guest stays one night if a room is free.
 	if had_both and inn_occupied < inn_rooms:
 		inn_occupied += 1
 		money += INN_LODGING_PRICE
 		total_income += INN_LODGING_PRICE
+		visit_total += INN_LODGING_PRICE
 		happiness = min(happiness + 0.25, 100.0)
 	money += gain
 	total_income += gain
@@ -1239,7 +1243,16 @@ func on_passerby_visited() -> void:
 		population += 1
 		money += RESIDENCY_FEE
 		total_income += RESIDENCY_FEE
+		visit_total += RESIDENCY_FEE
 		add_resident("passerby")
+	_show_income_at(cell, visit_total)
+
+func _show_income_at(cell: Vector2i, amount: int) -> void:
+	if cell.x < 0 or cell.y < 0 or amount <= 0:
+		return
+	var ui = get_node_or_null("UI")
+	if ui != null and ui.has_method("show_income_at"):
+		ui.show_income_at(cell, amount)
 
 func restock_inn() -> bool:
 	if money < RESTOCK_COST:

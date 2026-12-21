@@ -53,6 +53,9 @@ const GOAL_POP: int = 10
 const GOAL_MONEY: int = 500
 var _money_flash: float = 0.0
 var _money_flash_color: Color = Color.WHITE
+# T-047: floating income text at a building.
+const INCOME_FLOAT_DURATION := 0.9
+const INCOME_FLOAT_RISE := 36.0
 
 const HELP_LINES := [
 	"Help (F10 to close)",
@@ -548,6 +551,28 @@ func _unhandled_input(event: InputEvent) -> void:
 func _set_text(label: Label, text: String) -> void:
 	if label != null and label.text != text:
 		label.text = text
+
+func show_income_at(cell: Vector2i, amount: int) -> void:
+	if _grid == null or _main == null or amount <= 0:
+		return
+	var world_pos := Vector2((cell.x + 0.5) * 64.0, (cell.y + 0.5) * 64.0)
+	var screen_pos := world_pos
+	var cam = _main.get_viewport().get_camera_2d()
+	if cam != null:
+		var viewport_size: Vector2 = _main.get_viewport().get_visible_rect().size
+		var relative: Vector2 = world_pos - cam.global_position
+		relative = relative.rotated(-cam.rotation) * cam.zoom.x
+		screen_pos = relative + viewport_size * 0.5
+	var lbl := Label.new()
+	lbl.text = "+%d" % amount
+	lbl.modulate = Color(0.3, 0.9, 0.4, 1.0)
+	lbl.position = screen_pos + Vector2(-12.0, -12.0)
+	lbl.z_index = 100
+	add_child(lbl)
+	var tween := create_tween()
+	tween.tween_property(lbl, "position:y", lbl.position.y - INCOME_FLOAT_RISE, INCOME_FLOAT_DURATION)
+	tween.parallel().tween_property(lbl, "modulate:a", 0.0, INCOME_FLOAT_DURATION)
+	tween.finished.connect(lbl.queue_free)
 
 func _process(_delta: float) -> void:
 	if _main == null:

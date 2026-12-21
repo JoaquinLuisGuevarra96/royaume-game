@@ -1,8 +1,8 @@
 extends Node2D
 
-signal visited_inn
-signal visited_tavern
-signal visited_market
+signal visited_inn(cell: Vector2i)
+signal visited_tavern(cell: Vector2i)
+signal visited_market(cell: Vector2i)
 
 const SPEED := 80.0
 const CELL_SIZE := 64
@@ -120,11 +120,11 @@ func _visit_if_wanted(cell: Vector2i) -> bool:
 		_visited = true
 		match wanted_type:
 			"inn":
-				visited_inn.emit()
+				visited_inn.emit(cell)
 			"tavern":
-				visited_tavern.emit()
+				visited_tavern.emit(cell)
 			"market":
-				visited_market.emit()
+				visited_market.emit(cell)
 	queue_free()
 	return true
 
