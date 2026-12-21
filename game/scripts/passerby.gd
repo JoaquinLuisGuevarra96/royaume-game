@@ -9,6 +9,8 @@ const CELL_SIZE := 64
 const GRID_W := 24
 const GRID_H := 16
 const MARGIN := 64.0
+# T-057: the main road is row 8. Passerbys walk along it and then to a building.
+const ROAD_ROW := 8
 
 # 8 directions (N, NE, E, SE, S, SW, W, NW).
 const DIRECTIONS_8 := [
@@ -32,6 +34,13 @@ var _has_market_at := false
 var grid: Node = null
 var time_sys: Node = null
 var _visited := false
+# Manual direction movement (set_direction) keeps the 8-direction behavior (T-021).
+var _manual_move := false
+# T-057: each passerby wants one building type and walks to the nearest
+# reachable building of that type.
+var wanted_type := "inn"
+var target_cell := Vector2i(-1, -1)
+var _target_resolved := false
 var tex: Texture2D = null
 
 func _ready() -> void:
@@ -57,13 +66,15 @@ func set_direction(dir: Vector2) -> void:
 			best_dot = dotv
 			best_idx = i
 			direction = DIRECTIONS_8[best_idx].normalized()
-		unit_direction = direction
+			unit_direction = direction
+	_manual_move = true
 
 func set_direction_8(index: int) -> void:
 	if index < 0 or index >= DIRECTIONS_8.size():
 		return
 	direction = DIRECTIONS_8[index].normalized()
 	unit_direction = direction
+	_manual_move = true
 
 func get_direction_index() -> int:
 	for i in range(DIRECTIONS_8.size()):
@@ -71,35 +82,93 @@ func get_direction_index() -> int:
 			return i
 	return -1
 
+func _cache_grid_methods() -> void:
+	if _grid_checked:
+		return
+	_grid_checked = true
+	_has_inn_at = grid.has_method("is_inn_at")
+	_has_tavern_at = grid.has_method("is_tavern_at")
+	_has_market_at = grid.has_method("is_market_at")
+
+func _cell_at(pos: Vector2) -> Vector2i:
+	return Vector2i(int(floor(pos.x / CELL_SIZE)), int(floor(pos.y / CELL_SIZE)))
+
+func _wanted_building_at(cell: Vector2i) -> bool:
+	if grid == null:
+		return false
+	match wanted_type:
+		"inn":
+			return _has_inn_at and grid.is_inn_at(cell)
+		"tavern":
+			return _has_tavern_at and grid.is_tavern_at(cell)
+		"market":
+			return _has_market_at and grid.is_market_at(cell)
+	return false
+
+func _resolve_target() -> void:
+	_target_resolved = true
+	target_cell = Vector2i(-1, -1)
+	if grid == null or not grid.has_method("find_nearest_building"):
+		return
+	var from_cell := Vector2i(int(floor(position.x / CELL_SIZE)), ROAD_ROW)
+	target_cell = grid.find_nearest_building(wanted_type, from_cell)
+
+func _visit_if_wanted(cell: Vector2i) -> bool:
+	if not _wanted_building_at(cell):
+		return false
+	if not _visited:
+		_visited = true
+		match wanted_type:
+			"inn":
+				visited_inn.emit()
+			"tavern":
+				visited_tavern.emit()
+			"market":
+				visited_market.emit()
+	queue_free()
+	return true
+
+func _check_bounds() -> void:
+	if position.x < -MARGIN or position.x > GRID_W * CELL_SIZE + MARGIN or position.y < -MARGIN or position.y > GRID_H * CELL_SIZE + MARGIN:
+		queue_free()
+
+func _process_path(delta: float) -> void:
+	_cache_grid_methods()
+	if not _target_resolved:
+		_resolve_target()
+	if target_cell != Vector2i(-1, -1) and not _wanted_building_at(target_cell):
+		_resolve_target()
+	if _visit_if_wanted(_cell_at(position)):
+		return
+	var road_y := float(ROAD_ROW * CELL_SIZE)
+	var step := SPEED * delta
+	if step <= 0.0:
+		return
+	if target_cell == Vector2i(-1, -1):
+		# No matching building: keep moving east along the road to the other end.
+		position.x += step
+		return
+	var target_x := float(target_cell.x * CELL_SIZE) + CELL_SIZE * 0.5
+	var target_y := float(target_cell.y * CELL_SIZE) + CELL_SIZE * 0.5
+	if absf(position.x - target_x) > 0.5:
+		if absf(position.y - road_y) > 0.5:
+			position.y = move_toward(position.y, road_y, step)
+		else:
+			position.x = move_toward(position.x, target_x, step)
+	else:
+		position.y = move_toward(position.y, target_y, step)
+
 func _process(delta: float) -> void:
 	if time_sys != null and time_sys.paused:
 		return
+	if grid != null and not _manual_move:
+		_process_path(delta)
+		_check_bounds()
+		return
 	position += unit_direction * SPEED * delta
 	if grid != null:
-		if not _grid_checked:
-			_grid_checked = true
-			_has_inn_at = grid.has_method("is_inn_at")
-			_has_tavern_at = grid.has_method("is_tavern_at")
-			_has_market_at = grid.has_method("is_market_at")
-		var cell := Vector2i(int(floor(position.x / CELL_SIZE)), int(floor(position.y / CELL_SIZE)))
-		if _has_inn_at and grid.is_inn_at(cell):
-			if not _visited:
-				_visited = true
-				visited_inn.emit()
-			queue_free()
-			return
-		if _has_tavern_at and grid.is_tavern_at(cell):
-			if not _visited:
-				_visited = true
-				visited_tavern.emit()
-			queue_free()
-			return
-		if _has_market_at and grid.is_market_at(cell):
-			if not _visited:
-				_visited = true
-				visited_market.emit()
-			queue_free()
+		_cache_grid_methods()
+		if _visit_if_wanted(_cell_at(position)):
 			return
 	# Despawn when out of grid bounds (supports all 8 directions).
-	if position.x < -MARGIN or position.x > GRID_W * CELL_SIZE + MARGIN or position.y < -MARGIN or position.y > GRID_H * CELL_SIZE + MARGIN:
-		queue_free()
+	_check_bounds()

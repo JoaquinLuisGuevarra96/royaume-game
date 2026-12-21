@@ -1,11 +1,14 @@
 extends Node2D
 
 const SPAWN_INTERVAL := 5.0
+# T-057: passerbys cycle their wanted building type: inn, tavern, market.
+const WISHES := ["inn", "tavern", "market"]
 
 const PASSERBY_SCRIPT = preload("res://scripts/passerby.gd")
 
 var road_y := 8.0 * 64.0
 var _timer := 0.0
+var _wish_index := 0
 # Performance pass (T-033): cache node references instead of resolving every frame.
 var main_node: Node
 var time_sys: Node
@@ -30,7 +33,7 @@ func _process(delta: float) -> void:
 		_timer -= interval
 		spawn_one()
 
-func spawn_one() -> Node2D:
+func spawn_one(wanted_type: String = "") -> Node2D:
 	if main_node == null:
 		main_node = get_parent()
 	if time_sys == null and main_node != null and main_node.has_node("TimeSystem"):
@@ -40,6 +43,11 @@ func spawn_one() -> Node2D:
 	var p := PASSERBY_SCRIPT.new()
 	p.position = Vector2(-32.0, road_y)
 	p.time_sys = time_sys
+	if wanted_type != "":
+		p.wanted_type = wanted_type
+	else:
+		p.wanted_type = WISHES[_wish_index % WISHES.size()]
+		_wish_index += 1
 	if main_node != null:
 		p.grid = grid
 		if main_node.has_method("on_passerby_visited"):
