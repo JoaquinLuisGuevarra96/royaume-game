@@ -375,15 +375,18 @@ func _init():
 			failures.append("unhappy alert missing")
 		# resolved state clears alerts
 		instance.town_goods["food"] = 5
+		instance.town_goods["ale"] = 5
+		instance.town_goods["grain"] = 5
 		instance.money = 100
 		instance.happiness = 80.0
-		instance.town_goods["ale"] = 0
 		await process_frame
 		var atext2: String = ui_node.get_alert_text()
 		if not atext2.contains("none"):
 			failures.append("alerts did not clear (got: %s)" % atext2)
 		# restore defaults so later checks are unaffected
 		instance.town_goods["food"] = 0
+		instance.town_goods["ale"] = 0
+		instance.town_goods["grain"] = 0
 
 	# Behavior: time advances (direct _process, deterministic).
 	if ts != null:

@@ -24,6 +24,7 @@ var help_panel: PanelContainer
 var help_open: bool = false
 var lbl_help: Label
 var lbl_alerts: Label
+var lbl_stock: Label
 var build_menu: PanelContainer
 var lbl_hint: Label
 var lbl_sound: Label
@@ -56,6 +57,9 @@ var _money_flash_color: Color = Color.WHITE
 # T-047: floating income text at a building.
 const INCOME_FLOAT_DURATION := 0.9
 const INCOME_FLOAT_RISE := 36.0
+# T-047: warning markers above buildings with a stock shortage or other alert.
+var _warning_markers: Dictionary = {}
+var _warning_reasons: Dictionary = {}
 
 const HELP_LINES := [
 	"Help (F10 to close)",
@@ -110,6 +114,14 @@ func _ready() -> void:
 	for l in [lbl_money, lbl_date, lbl_speed, lbl_pop, lbl_happy]:
 		top_bar.add_child(l)
 	add_child(lbl_goal)
+
+	# T-047: stock display for each good.
+	lbl_stock = _make_label("Stock: ale 0, food 0, grain 0")
+	lbl_stock.offset_top = 32.0
+	lbl_stock.offset_bottom = 52.0
+	lbl_stock.offset_left = 8.0
+	lbl_stock.offset_right = 220.0
+	add_child(lbl_stock)
 
 	# Budget view: toggled with B (D-008).
 	budget_panel = PanelContainer.new()
@@ -574,6 +586,64 @@ func show_income_at(cell: Vector2i, amount: int) -> void:
 	tween.parallel().tween_property(lbl, "modulate:a", 0.0, INCOME_FLOAT_DURATION)
 	tween.finished.connect(lbl.queue_free)
 
+func _update_warning_markers() -> void:
+	if _grid == null or not is_instance_valid(_grid) or _main == null:
+		return
+	if not ("buildings" in _grid):
+		return
+	var targets: Dictionary = {}
+	if _grid.has_method("get_unreachable_businesses"):
+		for b in _grid.get_unreachable_businesses():
+			var cell := Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))
+			targets[cell] = str(b.get("problem", "cannot get visitors"))
+	var buildings: Dictionary = _grid.buildings
+	var ale_low: bool = _main.get_good_stock("ale") <= 0
+	var food_low: bool = (_main.get_good_stock("food") + _main.get_good_stock("grain")) <= 0
+	var grain_low: bool = _main.get_good_stock("grain") <= 0
+	for cell in buildings:
+		var btype: String = str(buildings[cell])
+		var reason: String = ""
+		if (btype == "inn" or btype == "tavern") and ale_low:
+			reason = "low ale stock"
+		elif btype == "inn" and food_low:
+			reason = "low food stock"
+		elif btype == "brewery" and grain_low:
+			reason = "low grain stock"
+		if reason != "":
+			targets[cell] = reason
+	# ensure markers exist and update positions
+	for cell in targets:
+		if not _warning_markers.has(cell):
+			var lbl := Label.new()
+			lbl.text = "!"
+			lbl.modulate = Color(1.0, 0.3, 0.3, 1.0)
+			lbl.z_index = 90
+			add_child(lbl)
+			_warning_markers[cell] = lbl
+		_warning_reasons[cell] = str(targets[cell])
+		var lbl: Label = _warning_markers[cell]
+		var world_pos := Vector2((cell.x + 0.5) * 64.0, (cell.y + 0.5) * 64.0)
+		var screen_pos := world_pos
+		var cam = _main.get_viewport().get_camera_2d()
+		if cam != null:
+			var viewport_size: Vector2 = _main.get_viewport().get_visible_rect().size
+			var relative: Vector2 = world_pos - cam.global_position
+			relative = relative.rotated(-cam.rotation) * cam.zoom.x
+			screen_pos = relative + viewport_size * 0.5
+		lbl.position = screen_pos + Vector2(-4.0, -28.0)
+		lbl.visible = true
+	# remove markers no longer needed
+	var to_remove: Array = []
+	for cell in _warning_markers:
+		if not targets.has(cell):
+			to_remove.append(cell)
+	for cell in to_remove:
+		var lbl: Label = _warning_markers[cell]
+		if is_instance_valid(lbl):
+			lbl.queue_free()
+		_warning_markers.erase(cell)
+		_warning_reasons.erase(cell)
+
 func _process(_delta: float) -> void:
 	if _main == null:
 		_main = get_parent()
@@ -615,6 +685,8 @@ func _process(_delta: float) -> void:
 	if lbl_hover != null and _grid != null and _main != null:
 		var hover_cell: Vector2i = _grid.world_to_cell(_main.get_global_mouse_position())
 		var hover_text: String = get_hover_info(hover_cell)
+		if _warning_reasons.has(hover_cell):
+			hover_text += " - warning: %s" % str(_warning_reasons[hover_cell])
 		_set_text(lbl_hover, hover_text)
 		lbl_hover.visible = hover_text != "" and not budget_open
 	# Tutorial hint: guided objectives (Phase 12, T-028).
@@ -690,10 +762,16 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_dash_pop, "Population: %d" % _main.population)
 		if lbl_dash_spawn != null and _main.has_method("get_spawn_interval"):
 			_set_text(lbl_dash_spawn, "Spawn: %.1fs (%s, %s)" % [_main.get_spawn_interval(), _main.get_weather(), ("day" if (_main.time_sys != null and _main.time_sys.hour >= 6.0 and _main.time_sys.hour < 18.0) else "night")])
+	if lbl_stock != null and _main != null:
+		_set_text(lbl_stock, "Stock: ale %d, food %d, grain %d" % [_main.get_good_stock("ale"), _main.get_good_stock("food"), _main.get_good_stock("grain")])
 	if lbl_alerts != null and _main != null:
 		var alerts: Array = []
+		if _main.get_good_stock("ale") <= 0:
+			alerts.append("Low ale")
 		if _main.get_good_stock("food") + _main.get_good_stock("grain") <= 0:
 			alerts.append("Low food")
+		if _main.get_good_stock("grain") <= 0:
+			alerts.append("Low grain")
 		if _main.money < 20:
 			alerts.append("Low money")
 		if _main.happiness < 40.0 or (_main.has_method("get_unemployed_count") and _main.get_unemployed_count() > 0):
@@ -706,6 +784,7 @@ func _process(_delta: float) -> void:
 			_set_text(lbl_alerts, "Alerts: none")
 		else:
 			_set_text(lbl_alerts, "Alerts: " + ", ".join(alerts))
+	_update_warning_markers()
 	if budget_open and lbl_budget_income != null:
 		var budget: Dictionary = {"income": 0, "expenses": 0, "net": 0}
 		if _main.has_method("get_budget"):
