@@ -4,6 +4,7 @@ var _main: Node
 var _ts: Node
 var _grid: Node
 var lbl_money: Label
+var lbl_goal: Label
 var lbl_pop: Label
 var lbl_happy: Label
 var lbl_date: Label
@@ -45,6 +46,10 @@ var lbl_inn_appeal: Label
 var _tech_sig: String = ""
 # T-064: visible coin feedback.
 var _last_money: int = -1
+# T-045: early-game goal and win condition.
+var _goal_met: bool = false
+const GOAL_POP: int = 10
+const GOAL_MONEY: int = 500
 var _money_flash: float = 0.0
 var _money_flash_color: Color = Color.WHITE
 
@@ -86,12 +91,21 @@ func _ready() -> void:
 	add_child(top_bar)
 
 	lbl_money = _make_label("Money: 0")
+	lbl_goal = _make_label("Goal: 10 pop, 500 coins")
+	lbl_goal.anchor_left = 0.5
+	lbl_goal.anchor_right = 0.5
+	lbl_goal.offset_top = 32.0
+	lbl_goal.offset_bottom = 52.0
+	lbl_goal.offset_left = -140.0
+	lbl_goal.offset_right = 140.0
+	lbl_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_pop = _make_label("Population: 0")
 	lbl_happy = _make_label("Happiness: 0")
 	lbl_date = _make_label("Day 1, 08:00")
 	lbl_speed = _make_label("Speed: 1x")
 	for l in [lbl_money, lbl_date, lbl_speed, lbl_pop, lbl_happy]:
 		top_bar.add_child(l)
+	add_child(lbl_goal)
 
 	# Budget view: toggled with B (D-008).
 	budget_panel = PanelContainer.new()
@@ -544,6 +558,13 @@ func _process(_delta: float) -> void:
 			lbl_money.modulate = Color.WHITE
 	if _main != null:
 		_set_text(lbl_build, get_build_prompt_text())
+	# T-045: show progress toward the early-game goal.
+	if not _goal_met and _main.population >= GOAL_POP and _main.money >= GOAL_MONEY:
+		_goal_met = true
+	if _goal_met:
+		_set_text(lbl_goal, "Goal met: town thrives!")
+	else:
+		_set_text(lbl_goal, "Goal: pop %d/%d, coins %d/%d" % [_main.population, GOAL_POP, _main.money, GOAL_MONEY])
 	_set_text(lbl_pop, "Population: %d" % _main.population)
 	_set_text(lbl_happy, "Happiness: %d" % int(_main.happiness))
 	# T-060: hover info for the building under the mouse.
