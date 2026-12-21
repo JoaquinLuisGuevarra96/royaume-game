@@ -215,6 +215,7 @@ const TUTORIAL_OBJECTIVES := [
 ]
 var tutorial_step: int = 0
 var tutorial_skipped: bool = false
+var weather: String = "clear"
 
 func _ready() -> void:
 	grid = get_node_or_null("GridMap")
@@ -474,10 +475,26 @@ func get_farm_cost() -> int:
 		return 55
 	return FARM_COST
 
+func get_weather() -> String:
+	return weather
+
+func set_weather(w: String) -> void:
+	if w == "clear" or w == "rain":
+		weather = w
+
 func get_spawn_interval() -> float:
 	var base: float = 5.0
 	if is_researched("road_improvements"):
 		base = 3.0
+	# T-061: day/night factor.
+	var hour: float = 8.0
+	if time_sys != null:
+		hour = float(time_sys.hour)
+	if hour < 6.0 or hour >= 18.0:
+		base = base * 2.0
+	# T-061: weather factor.
+	if weather == "rain":
+		base = base * 2.0
 	if market_day_active:
 		base = base * 0.5
 		if base < 1.0:
@@ -1438,6 +1455,7 @@ func save_game(slot: int = -1) -> bool:
 		"last_market_day": last_market_day,
 		"tutorial_step": tutorial_step,
 		"tutorial_skipped": tutorial_skipped,
+		"weather": weather,
 		"inn_level": inn_level,
 		"inn_rooms": inn_rooms,
 		"inn_occupied": inn_occupied,
@@ -1524,6 +1542,7 @@ func load_game(slot: int = -1) -> bool:
 	# Old saves without tutorial_step load at step 0.
 	tutorial_step = int(parsed.get("tutorial_step", 0))
 	tutorial_skipped = bool(parsed.get("tutorial_skipped", false))
+	weather = str(parsed.get("weather", "clear"))
 	# Old saves without inn_level load at level 1; the loaded level is clamped.
 	inn_level = clampi(int(parsed.get("inn_level", 1)), 1, INN_MAX_LEVEL)
 	# Inn rework v2 (T-044): room count from save, or migrate from inn_level.
