@@ -244,13 +244,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if g != null and g.has_method("world_to_cell"):
 			var cell: Vector2i = g.world_to_cell(get_global_mouse_position())
-			if build_mode.begins_with("zone_"):
-				var zone_name: String = build_mode.substr(5)
-				if zone_name == "clear":
-					g.set_zone(cell, "")
-				else:
-					g.set_zone(cell, zone_name)
-			elif build_mode != "" and g.has_method("place_building"):
+			if build_mode != "" and g.has_method("place_building"):
 				try_place_building(cell, build_mode)
 				build_mode = ""
 			else:
@@ -282,14 +276,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					build_mode = "courthouse"
 				KEY_U:
 					toggle_curfew()
-				KEY_R:
-					build_mode = "zone_residential"
-				KEY_C:
-					build_mode = "zone_commercial"
-				KEY_F:
-					build_mode = "zone_farming"
-				KEY_X:
-					build_mode = "zone_clear"
 				KEY_O:
 					restock_inn()
 				KEY_S:
@@ -1409,10 +1395,6 @@ func save_game(slot: int = -1) -> bool:
 		placed_arr.append({"x": cell.x, "y": cell.y, "r": c.r, "g": c.g, "b": c.b})
 	var zones_arr: Array = []
 	var buildings_arr: Array = []
-	if g.has_method("get_zones"):
-		var zones: Dictionary = g.get_zones()
-		for cell in zones:
-			zones_arr.append({"x": cell.x, "y": cell.y, "zone": str(zones[cell])})
 	if g.has_method("get_buildings_array"):
 		buildings_arr = g.get_buildings_array()
 	_sync_worker_assignments()
@@ -1491,8 +1473,6 @@ func load_game(slot: int = -1) -> bool:
 	var g = _get_grid()
 	if g != null and parsed.has("placed") and parsed["placed"] is Array:
 		g.load_placed_from_array(parsed["placed"])
-	if g != null and parsed.has("zones") and parsed["zones"] is Array and g.has_method("load_zones_from_array"):
-		g.load_zones_from_array(parsed["zones"])
 	if g != null and g.has_method("load_buildings_from_array"):
 		if parsed.has("buildings") and parsed["buildings"] is Array:
 			g.load_buildings_from_array(parsed["buildings"])

@@ -41,7 +41,6 @@ func _ready() -> void:
 
 var placed: Dictionary = {}  # Vector2i -> Color
 var buildings: Dictionary = {}  # Vector2i -> String (building type)
-var zones: Dictionary = {}  # Vector2i -> String (zone type)
 
 func _draw() -> void:
 	if tex_grass != null:
@@ -60,16 +59,6 @@ func _draw() -> void:
 		draw_line(Vector2(x * CELL_SIZE, 0), Vector2(x * CELL_SIZE, GRID_H * CELL_SIZE), Color(0.25, 0.25, 0.25), 1.0)
 	for y in range(GRID_H + 1):
 		draw_line(Vector2(0, y * CELL_SIZE), Vector2(GRID_W * CELL_SIZE, y * CELL_SIZE), Color(0.25, 0.25, 0.25), 1.0)
-	for cell in zones:
-		var z: String = str(zones[cell])
-		var zc: Color = Color(0.5, 0.5, 0.5, 0.35)
-		if z == "residential":
-			zc = Color(0.2, 0.4, 0.9, 0.35)
-		elif z == "commercial":
-			zc = Color(0.2, 0.8, 0.3, 0.35)
-		elif z == "farming":
-			zc = Color(0.8, 0.6, 0.2, 0.35)
-		draw_rect(Rect2(cell.x * CELL_SIZE, cell.y * CELL_SIZE, CELL_SIZE, CELL_SIZE), zc)
 	for cell in placed:
 		var r := Rect2(cell.x * CELL_SIZE, cell.y * CELL_SIZE, CELL_SIZE, CELL_SIZE)
 		if tex_road != null:
@@ -146,31 +135,6 @@ func place_building(cell: Vector2i, btype: String = "inn") -> bool:
 
 func get_buildings() -> Dictionary:
 	return buildings.duplicate()
-
-func set_zone(cell: Vector2i, zone: String) -> bool:
-	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
-		return false
-	if zone == "" or zone == "clear" or zone == "none":
-		zones.erase(cell)
-	else:
-		zones[cell] = zone
-	queue_redraw()
-	return true
-
-func get_zone(cell: Vector2i) -> String:
-	return str(zones.get(cell, ""))
-
-func get_zones() -> Dictionary:
-	return zones.duplicate()
-
-func load_zones_from_array(arr: Array) -> void:
-	zones.clear()
-	for e in arr:
-		var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
-		var z := str(e.get("zone", ""))
-		if z != "":
-			zones[cell] = z
-	queue_redraw()
 
 func is_inn_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "inn"

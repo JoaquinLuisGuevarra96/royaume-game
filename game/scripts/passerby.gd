@@ -161,11 +161,13 @@ func _process_path(delta: float) -> void:
 func _process(delta: float) -> void:
 	if time_sys != null and time_sys.paused:
 		return
+	# T-049: game speed scales walking, not only the clock.
+	var sim_delta: float = delta * (float(time_sys.speed) if time_sys != null else 1.0)
 	if grid != null and not _manual_move:
-		_process_path(delta)
+		_process_path(sim_delta)
 		_check_bounds()
 		return
-	position += unit_direction * SPEED * delta
+	position += unit_direction * SPEED * sim_delta
 	if grid != null:
 		_cache_grid_methods()
 		if _visit_if_wanted(_cell_at(position)):

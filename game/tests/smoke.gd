@@ -69,8 +69,8 @@ func _init():
 					zone_found = true
 				if t.find("Restock") >= 0 or t.find("Sell") >= 0 or t.find("Curfew") >= 0 or t.find("Budget") >= 0 or t.find("Tech") >= 0:
 					action_found = true
-			if not zone_found:
-				failures.append("build menu missing zone entries")
+			if zone_found:
+				failures.append("build menu has zone entries (T-059 removed zoning)")
 			if not action_found:
 				failures.append("build menu missing action entries")
 
@@ -658,36 +658,6 @@ func _init():
 		instance.researched = []
 	else:
 		failures.append("tech tree API missing")
-
-	# Behavior: zoning (T-011).
-	if grid != null and grid.has_method("set_zone") and grid.has_method("get_zone") and grid.has_method("get_zones"):
-		var zcell1 := Vector2i(1, 1)
-		var zcell2 := Vector2i(2, 1)
-		var zcell3 := Vector2i(3, 1)
-		grid.set_zone(zcell1, "residential")
-		grid.set_zone(zcell2, "commercial")
-		grid.set_zone(zcell3, "farming")
-		if grid.get_zone(zcell1) != "residential":
-			failures.append("residential zone not stored")
-		if grid.get_zone(zcell2) != "commercial":
-			failures.append("commercial zone not stored")
-		if grid.get_zone(zcell3) != "farming":
-			failures.append("farming zone not stored")
-		var zclear := Vector2i(4, 1)
-		grid.set_zone(zclear, "residential")
-		grid.set_zone(zclear, "")
-		if grid.get_zone(zclear) != "":
-			failures.append("zone clear did not erase")
-		if instance.save_game():
-			grid.zones.clear()
-			if not instance.load_game():
-				failures.append("load_game failed for zone check")
-			elif grid.get_zone(zcell1) != "residential" or grid.get_zone(zcell2) != "commercial" or grid.get_zone(zcell3) != "farming":
-				failures.append("zones did not persist across save/load")
-		else:
-			failures.append("save_game failed for zone check")
-	else:
-		failures.append("zoning API missing")
 
 	# Behavior: inn goods and stock (T-012).
 	if instance.has_method("restock_inn"):
@@ -1861,6 +1831,10 @@ func _init():
 
 	# Behavior: passerby wish, road, reach and path (T-057).
 	var t057_markers: Array = []
+	var t058_markers: Array = []
+	var t049_markers: Array = []
+	var t059_markers: Array = []
+	var t060_markers: Array = []
 	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
 		var t057_fail_start: int = failures.size()
 		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
@@ -2068,11 +2042,373 @@ func _init():
 		if failures.size() == t057_fail_start and t057_markers.size() == 6:
 			t057_markers.append("T-057 AC-7 PASS")
 
+	# Behavior: camera rotation applies to the view (T-058).
+	if cam != null and cam.has_method("_unhandled_input"):
+		var f58: int = failures.size()
+		if bool(cam.get("ignore_rotation")):
+			failures.append("T-058 camera view ignores rotation (ignore_rotation is true)")
+		var rot58: float = cam.rotation
+		var k58q := InputEventKey.new()
+		k58q.keycode = KEY_Q
+		k58q.pressed = true
+		cam._unhandled_input(k58q)
+		if absf(cam.rotation - (rot58 - PI / 4.0)) > 0.001:
+			failures.append("T-058 camera did not rotate with KEY_Q")
+		var k58e := InputEventKey.new()
+		k58e.keycode = KEY_E
+		k58e.pressed = true
+		cam._unhandled_input(k58e)
+		if absf(cam.rotation - rot58) > 0.001:
+			failures.append("T-058 camera did not rotate back with KEY_E")
+		if failures.size() == f58:
+			t058_markers.append("T-058 AC-1 PASS")
+	else:
+		failures.append("T-058 camera node missing")
+
+	# Behavior: game speed scales walking and spawning (T-049).
+	if passerbys != null and ts != null and grid != null and passerbys.has_method("spawn_one") and instance.has_method("spawn_resident_entity"):
+		var t049_speed: float = ts.speed
+		var t049_paused: bool = ts.paused
+		var t049_researched: Array = instance.researched.duplicate()
+		var t049_market: bool = instance.market_day_active
+		instance.researched = []
+		instance.market_day_active = false
+		# AC-1: passerby walk speed follows game speed, and pause stops it.
+		var f49a: int = failures.size()
+		_t057_clear_passers(passerbys)
+		_t057_clear_grid(grid)
+		ts.paused = false
+		ts.speed = 1.0
+		var p49 = passerbys.spawn_one("inn")
+		if p49 == null:
+			failures.append("T-049 spawn_one('inn') returned null")
+		else:
+			var x49: float = p49.position.x
+			p49._process(0.5)
+			var d49_1: float = p49.position.x - x49
+			p49.position = Vector2(x49, p49.position.y)
+			ts.speed = 2.0
+			p49._process(0.5)
+			var d49_2: float = p49.position.x - x49
+			p49.position = Vector2(x49, p49.position.y)
+			ts.speed = 4.0
+			p49._process(0.5)
+			var d49_4: float = p49.position.x - x49
+			p49.position = Vector2(x49, p49.position.y)
+			ts.paused = true
+			p49._process(0.5)
+			var d49_p: float = p49.position.x - x49
+			ts.paused = false
+			if d49_1 <= 0.0:
+				failures.append("T-049 passerby did not move at 1x (d=%f)" % d49_1)
+			if absf(d49_2 - d49_1 * 2.0) > 0.001:
+				failures.append("T-049 passerby speed at 2x wrong (1x=%f 2x=%f)" % [d49_1, d49_2])
+			if absf(d49_4 - d49_1 * 4.0) > 0.001:
+				failures.append("T-049 passerby speed at 4x wrong (1x=%f 4x=%f)" % [d49_1, d49_4])
+			if absf(d49_p) > 0.001:
+				failures.append("T-049 passerby moved while paused")
+		_t057_clear_passers(passerbys)
+		ts.speed = 1.0
+		if failures.size() == f49a:
+			t049_markers.append("T-049 AC-1 PASS")
+		# AC-2: spawner rate follows game speed, and pause stops it.
+		var f49b: int = failures.size()
+		_t057_clear_passers(passerbys)
+		ts.paused = false
+		ts.speed = 1.0
+		passerbys._timer = 0.0
+		var dt49 := 1.0 / 60.0
+		for i in range(630):
+			passerbys._process(dt49)
+		var n49_1: int = passerbys.get_child_count()
+		_t057_clear_passers(passerbys)
+		ts.speed = 2.0
+		passerbys._timer = 0.0
+		for i in range(630):
+			passerbys._process(dt49)
+		var n49_2: int = passerbys.get_child_count()
+		_t057_clear_passers(passerbys)
+		ts.paused = true
+		passerbys._timer = 0.0
+		for i in range(630):
+			passerbys._process(dt49)
+		var n49_p: int = passerbys.get_child_count()
+		ts.paused = false
+		ts.speed = 1.0
+		_t057_clear_passers(passerbys)
+		if n49_1 <= 0:
+			failures.append("T-049 spawner did not spawn at 1x")
+		elif n49_2 != n49_1 * 2:
+			failures.append("T-049 spawner rate at 2x wrong (1x=%d 2x=%d)" % [n49_1, n49_2])
+		if n49_p != 0:
+			failures.append("T-049 spawner spawned while paused")
+		if failures.size() == f49b:
+			t049_markers.append("T-049 AC-2 PASS")
+		# AC-3: resident walk speed follows game speed, and pause stops it.
+		var f49c: int = failures.size()
+		instance.clear_resident_entities()
+		ts.paused = false
+		ts.speed = 1.0
+		var r49 = instance.spawn_resident_entity(Vector2(100.0, 100.0), 2)
+		if r49 == null:
+			failures.append("T-049 spawn_resident_entity returned null")
+		else:
+			r49._process(0.5)
+			var rd1: float = r49.position.x - 100.0
+			r49.position = Vector2(100.0, 100.0)
+			ts.speed = 2.0
+			r49._process(0.5)
+			var rd2: float = r49.position.x - 100.0
+			r49.position = Vector2(100.0, 100.0)
+			ts.paused = true
+			r49._process(0.5)
+			var rdp: float = r49.position.x - 100.0
+			ts.paused = false
+			if rd1 <= 0.0:
+				failures.append("T-049 resident did not move at 1x")
+			if absf(rd2 - rd1 * 2.0) > 0.001:
+				failures.append("T-049 resident speed at 2x wrong (1x=%f 2x=%f)" % [rd1, rd2])
+			if absf(rdp) > 0.001:
+				failures.append("T-049 resident moved while paused")
+		instance.clear_resident_entities()
+		if failures.size() == f49c:
+			t049_markers.append("T-049 AC-3 PASS")
+		instance.researched = t049_researched
+		instance.market_day_active = t049_market
+		ts.speed = t049_speed
+		ts.paused = t049_paused
+
+	# Behavior: zoning removed for now (T-059).
+	if grid != null and ui != null:
+		var t059_saved_mode: String = instance.build_mode
+		# AC-1: no zone buttons, no Zone label, R/C/F/X do nothing.
+		var f59a: int = failures.size()
+		var bm59 = ui.get_node_or_null("BuildMenu")
+		if bm59 != null:
+			for c59 in bm59.find_children("*", "Button", true, false):
+				var t59: String = c59.text
+				if t59.find("Residential") >= 0 or t59.find("Commercial") >= 0 or t59.find("Farming") >= 0 or t59.find("Clear (") >= 0:
+					failures.append("T-059 zone button still in build menu: " + t59)
+		if ui.get("lbl_zone") != null:
+			failures.append("T-059 Zone label still exists")
+		for k59 in [KEY_R, KEY_C, KEY_F, KEY_X]:
+			instance.build_mode = ""
+			var ev59 := InputEventKey.new()
+			ev59.keycode = k59
+			ev59.pressed = true
+			instance._unhandled_input(ev59)
+			if instance.build_mode != "":
+				failures.append("T-059 key %d entered build mode %s" % [k59, instance.build_mode])
+		instance.build_mode = t059_saved_mode
+		if failures.size() == f59a:
+			t059_markers.append("T-059 AC-1 PASS")
+		# AC-2: no zone store or overlay; an old save with zone entries still loads.
+		var f59b: int = failures.size()
+		if grid.get("zones") != null:
+			failures.append("T-059 grid still stores zones")
+		for m59 in ["set_zone", "get_zone", "get_zones", "load_zones_from_array"]:
+			if grid.has_method(m59):
+				failures.append("T-059 grid still has " + m59)
+		var slot59: int = 97
+		if not instance.save_game(slot59):
+			failures.append("T-059 save_game failed")
+		else:
+			var sp59: String = ProjectSettings.globalize_path("user://save_%d.json" % slot59)
+			var f59 := FileAccess.open(sp59, FileAccess.READ)
+			if f59 == null:
+				failures.append("T-059 could not read saved file")
+			else:
+				var d59 = JSON.parse_string(f59.get_as_text())
+				f59.close()
+				if d59 is Dictionary:
+					d59["zones"] = [{"x": 1, "y": 1, "zone": "residential"}, {"x": 2, "y": 1, "zone": "commercial"}]
+					var w59 := FileAccess.open(sp59, FileAccess.WRITE)
+					w59.store_string(JSON.stringify(d59))
+					w59.close()
+					if not instance.load_game(slot59):
+						failures.append("T-059 old save with zone entries did not load")
+				else:
+					failures.append("T-059 saved file is not a dictionary")
+			DirAccess.remove_absolute(sp59)
+		if failures.size() == f59b:
+			t059_markers.append("T-059 AC-2 PASS")
+
+	# Behavior: clear UI and controls (T-060).
+	if ui != null and grid != null:
+		# AC-1: top bar shows only Money, Day and time, Speed, Population, Happiness.
+		var f60a: int = failures.size()
+		var tb60 = ui.get_node_or_null("TopBar")
+		if tb60 == null:
+			failures.append("T-060 TopBar missing")
+		else:
+			var tb_texts: Array = []
+			for c60 in tb60.get_children():
+				if c60 is Label:
+					tb_texts.append(str(c60.text))
+			if tb_texts.size() != 5:
+				failures.append("T-060 top bar should have 5 labels, has %d: %s" % [tb_texts.size(), str(tb_texts)])
+			var joined60: String = " | ".join(tb_texts)
+			for need60 in ["Money:", "Day ", "Speed:", "Population:", "Happiness:"]:
+				if joined60.find(need60) < 0:
+					failures.append("T-060 top bar missing " + need60)
+			for bad60 in ["Zone:", "Stock:", "Build:", "Sound:", "Trade:", "Court:"]:
+				if joined60.find(bad60) >= 0:
+					failures.append("T-060 top bar still shows " + bad60)
+		if failures.size() == f60a:
+			t060_markers.append("T-060 AC-1 PASS")
+		# AC-2: Build menu has only Buildings and Actions, no dev tool buttons; build prompt.
+		var f60b: int = failures.size()
+		var bm60 = ui.get_node_or_null("BuildMenu")
+		if bm60 == null:
+			failures.append("T-060 BuildMenu missing")
+		else:
+			var menu_labels: Array = []
+			for l60 in bm60.find_children("*", "Label", true, false):
+				menu_labels.append(str(l60.text))
+			if not menu_labels.has("Buildings"):
+				failures.append("T-060 build menu missing Buildings section")
+			if not menu_labels.has("Actions"):
+				failures.append("T-060 build menu missing Actions section")
+			if menu_labels.has("Zones"):
+				failures.append("T-060 build menu still has Zones section")
+			for b60 in bm60.find_children("*", "Button", true, false):
+				var bt60: String = str(b60.text)
+				for badb60 in ["Debug (", "Dashboard (", "God Mode"]:
+					if bt60.find(badb60) >= 0:
+						failures.append("T-060 developer button still in menu: " + bt60)
+		var saved_mode60: String = instance.build_mode
+		instance.build_mode = "inn"
+		ui._process(0.0)
+		var prompt60: String = str(ui.get("lbl_build").text) if ui.get("lbl_build") != null else ""
+		if prompt60.find("Inn") < 0 or prompt60.find("Esc") < 0:
+			failures.append("T-060 build prompt wrong for inn: " + prompt60)
+		instance.build_mode = ""
+		ui._process(0.0)
+		if ui.get("lbl_build") != null and str(ui.get("lbl_build").text) != "":
+			failures.append("T-060 build prompt not cleared")
+		instance.build_mode = saved_mode60
+		# F1, F2 and F3 still work.
+		var dbg60: bool = instance.debug_mode
+		var ev60f1 := InputEventKey.new()
+		ev60f1.keycode = KEY_F1
+		ev60f1.pressed = true
+		ui._unhandled_input(ev60f1)
+		if instance.debug_mode == dbg60:
+			failures.append("T-060 F1 debug toggle stopped working")
+		ui._unhandled_input(ev60f1)
+		var dash60: bool = ui.dashboard_open
+		var ev60f2 := InputEventKey.new()
+		ev60f2.keycode = KEY_F2
+		ev60f2.pressed = true
+		ui._unhandled_input(ev60f2)
+		if ui.dashboard_open == dash60:
+			failures.append("T-060 F2 dashboard toggle stopped working")
+		ui._unhandled_input(ev60f2)
+		var god60: bool = instance.god_mode
+		var ev60f3 := InputEventKey.new()
+		ev60f3.keycode = KEY_F3
+		ev60f3.pressed = true
+		ui._unhandled_input(ev60f3)
+		if instance.god_mode == god60:
+			failures.append("T-060 F3 god toggle stopped working")
+		ui._unhandled_input(ev60f3)
+		if failures.size() == f60b:
+			t060_markers.append("T-060 AC-2 PASS")
+		# AC-3: Help panel on F10 and a Help button; lists controls in plain words.
+		var f60c: int = failures.size()
+		var hp60 = ui.get("help_panel")
+		if hp60 == null:
+			failures.append("T-060 HelpPanel missing")
+		elif hp60.visible:
+			failures.append("T-060 HelpPanel visible at start")
+		var ev60f10 := InputEventKey.new()
+		ev60f10.keycode = KEY_F10
+		ev60f10.pressed = true
+		ui._unhandled_input(ev60f10)
+		if hp60 != null and not hp60.visible:
+			failures.append("T-060 F10 did not open Help panel")
+		var help_a: String = str(ui.get_help_text()).to_lower() if ui.has_method("get_help_text") else ""
+		for kw60 in ["move the map", "zoom", "turn the view", "pause", "speed", "build:", "cancel", "help", "dashboard"]:
+			if help_a.find(kw60) < 0:
+				failures.append("T-060 help text missing: " + kw60)
+		if ui.get("lbl_help") != null and str(ui.get("lbl_help").text).to_lower().find("help") < 0:
+			failures.append("T-060 help label text not set")
+		ui._unhandled_input(ev60f10)
+		if hp60 != null and hp60.visible:
+			failures.append("T-060 F10 did not close Help panel")
+		var help_btn_found: bool = false
+		if bm60 != null:
+			for b60h in bm60.find_children("*", "Button", true, false):
+				if str(b60h.text).find("Help") >= 0:
+					help_btn_found = true
+		if not help_btn_found:
+			failures.append("T-060 Help button missing from menu")
+		if failures.size() == f60c:
+			t060_markers.append("T-060 AC-3 PASS")
+		# AC-4: sound, trade and court status reachable in the dashboard.
+		var f60d: int = failures.size()
+		var dp60 = ui.get("dashboard_panel")
+		for lab_name60 in ["lbl_sound", "lbl_trade", "lbl_court"]:
+			var lab60 = ui.get(lab_name60)
+			if lab60 == null:
+				failures.append("T-060 " + lab_name60 + " missing")
+			elif dp60 == null or not dp60.is_ancestor_of(lab60):
+				failures.append("T-060 " + lab_name60 + " is not in the dashboard")
+		var dash_saved60: bool = ui.dashboard_open
+		ui.dashboard_open = true
+		ui._process(0.0)
+		if ui.get("lbl_sound") != null and str(ui.get("lbl_sound").text).find("Sound:") < 0:
+			failures.append("T-060 dashboard sound status text missing")
+		if ui.get("lbl_trade") != null and str(ui.get("lbl_trade").text).find("Trade:") < 0:
+			failures.append("T-060 dashboard trade status text missing")
+		if ui.get("lbl_court") != null and str(ui.get("lbl_court").text).find("Court:") < 0:
+			failures.append("T-060 dashboard court status text missing")
+		ui.dashboard_open = dash_saved60
+		if failures.size() == f60d:
+			t060_markers.append("T-060 AC-4 PASS")
+		# AC-5: hover info shows the building name and info; empty ground shows nothing.
+		var f60e: int = failures.size()
+		var saved_b60: Array = grid.get_buildings_array()
+		var saved_p60: Dictionary = grid.get_placed()
+		grid.load_buildings_from_array([])
+		grid.load_placed_from_array([])
+		grid.place_building(Vector2i(21, 3), "inn")
+		grid.place_building(Vector2i(22, 3), "tavern")
+		ui._process(0.0)
+		var hov_inn: String = str(ui.get_hover_info(Vector2i(21, 3))) if ui.has_method("get_hover_info") else ""
+		var hov_tav: String = str(ui.get_hover_info(Vector2i(22, 3))) if ui.has_method("get_hover_info") else ""
+		var hov_empty: String = str(ui.get_hover_info(Vector2i(0, 0))) if ui.has_method("get_hover_info") else "?"
+		if hov_inn.find("Inn") < 0 or hov_inn.find("rooms") < 0:
+			failures.append("T-060 inn hover info wrong: " + hov_inn)
+		if hov_tav.find("Tavern") < 0:
+			failures.append("T-060 tavern hover info wrong: " + hov_tav)
+		if hov_empty != "":
+			failures.append("T-060 empty ground shows hover info: " + hov_empty)
+		if ui.get("lbl_hover") == null:
+			failures.append("T-060 HoverInfo label missing")
+		var restore_p60: Array = []
+		for pc60 in saved_p60:
+			var col60: Color = saved_p60[pc60]
+			restore_p60.append({"x": pc60.x, "y": pc60.y, "r": col60.r, "g": col60.g, "b": col60.b})
+		grid.load_buildings_from_array(saved_b60)
+		grid.load_placed_from_array(restore_p60)
+		ui._process(0.0)
+		if failures.size() == f60e:
+			t060_markers.append("T-060 AC-5 PASS")
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return
 
 	for m in t057_markers:
+		print(m)
+	for m in t058_markers:
+		print(m)
+	for m in t049_markers:
+		print(m)
+	for m in t059_markers:
+		print(m)
+	for m in t060_markers:
 		print(m)
 	print("SMOKE PASS")
 	quit(0)
