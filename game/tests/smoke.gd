@@ -2396,6 +2396,40 @@ func _init():
 		if failures.size() == f60e:
 			t060_markers.append("T-060 AC-5 PASS")
 
+	# Behavior: passerby flow factors (T-061).
+	var ts61 = instance._get_time() if instance.has_method("_get_time") else null
+	var saved_hour61: float = 8.0
+	if ts61 != null:
+		saved_hour61 = float(ts61.hour)
+	var saved_weather61: String = "clear"
+	if instance.has_method("get_weather"):
+		saved_weather61 = str(instance.get_weather())
+	if ts61 != null:
+		ts61.hour = 12.0
+	if instance.has_method("set_weather"):
+		instance.set_weather("clear")
+	var day_interval61: float = instance.get_spawn_interval() if instance.has_method("get_spawn_interval") else 5.0
+	if ts61 != null:
+		ts61.hour = 22.0
+	var night_interval61: float = instance.get_spawn_interval() if instance.has_method("get_spawn_interval") else 5.0
+	if not (night_interval61 > day_interval61):
+		failures.append("T-061 night spawn not slower than day")
+	if ts61 != null:
+		ts61.hour = 12.0
+	if instance.has_method("set_weather"):
+		instance.set_weather("rain")
+	var rain_interval61: float = instance.get_spawn_interval() if instance.has_method("get_spawn_interval") else 5.0
+	if instance.has_method("set_weather"):
+		instance.set_weather("clear")
+	var clear_interval61: float = instance.get_spawn_interval() if instance.has_method("get_spawn_interval") else 5.0
+	if not (rain_interval61 > clear_interval61):
+		failures.append("T-061 rain did not lower spawn rate")
+	# restore
+	if ts61 != null:
+		ts61.hour = saved_hour61
+	if instance.has_method("set_weather"):
+		instance.set_weather(saved_weather61)
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return

@@ -36,6 +36,7 @@ var lbl_dash_money: Label
 var lbl_dash_income: Label
 var lbl_dash_passerbys: Label
 var lbl_dash_pop: Label
+var lbl_dash_spawn: Label
 var lbl_inn_level: Label
 var btn_inn_upgrade: Button
 var lbl_inn_rooms: Label
@@ -308,6 +309,14 @@ func _ready() -> void:
 			_main.skip_tutorial()
 	)
 	actions_box.add_child(btn_skip_tut)
+	# T-061: toggle weather for testing flow factors.
+	var btn_weather := Button.new()
+	btn_weather.text = "Toggle Weather"
+	btn_weather.pressed.connect(func():
+		if _main != null and _main.has_method("set_weather") and _main.has_method("get_weather"):
+			_main.set_weather("rain" if _main.get_weather() == "clear" else "clear")
+	)
+	actions_box.add_child(btn_weather)
 
 	# T-060: build prompt above the tutorial hint. Shows what will be placed.
 	lbl_build = _make_label("")
@@ -392,7 +401,8 @@ func _ready() -> void:
 	lbl_dash_income = _make_label("Income: 0")
 	lbl_dash_passerbys = _make_label("Passerbys: 0")
 	lbl_dash_pop = _make_label("Population: 0")
-	for l in [lbl_dash_money, lbl_dash_income, lbl_dash_passerbys, lbl_dash_pop, lbl_sound, lbl_trade, lbl_court]:
+	lbl_dash_spawn = _make_label("Spawn: 5.0s")
+	for l in [lbl_dash_money, lbl_dash_income, lbl_dash_passerbys, lbl_dash_pop, lbl_dash_spawn, lbl_sound, lbl_trade, lbl_court]:
 		dash_box.add_child(l)
 
 	# Alert bar at the bottom.
@@ -653,6 +663,8 @@ func _process(_delta: float) -> void:
 		if lbl_dash_passerbys != null and _main.has_method("get_passerby_count"):
 			_set_text(lbl_dash_passerbys, "Passerbys: %d" % _main.get_passerby_count())
 		_set_text(lbl_dash_pop, "Population: %d" % _main.population)
+		if lbl_dash_spawn != null and _main.has_method("get_spawn_interval"):
+			_set_text(lbl_dash_spawn, "Spawn: %.1fs (%s, %s)" % [_main.get_spawn_interval(), _main.get_weather(), ("day" if (_main.time_sys != null and _main.time_sys.hour >= 6.0 and _main.time_sys.hour < 18.0) else "night")])
 	if lbl_alerts != null and _main != null:
 		var alerts: Array = []
 		if _main.get_good_stock("food") + _main.get_good_stock("grain") <= 0:
