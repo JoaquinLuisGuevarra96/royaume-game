@@ -113,7 +113,7 @@ func remove_tile(cell: Vector2i) -> void:
 			if is_instance_valid(n):
 				n.queue_free()
 			_placed_nodes.erase(cell)
-	
+
 func place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
 		return false
@@ -130,7 +130,7 @@ func remove_building(cell: Vector2i) -> void:
 			if is_instance_valid(n):
 				n.queue_free()
 			_building_nodes.erase(cell)
-	
+
 func _tex_for(btype: String) -> Texture2D:
 	match btype:
 		"inn": return tex_inn

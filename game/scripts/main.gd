@@ -922,11 +922,11 @@ func _process_businesses(delta: float) -> void:
 		var t: float = float(business_timers.get(cell, 0.0)) + delta
 		if t >= interval:
 			t -= interval
-			if not _run_business_cycle(cell, btype, def):
+			if not _run_business_cycle(cell, def):
 				t = 0.0
 		business_timers[cell] = t
 
-func _run_business_cycle(cell: Vector2i, btype: String, def: Dictionary) -> bool:
+func _run_business_cycle(cell: Vector2i, def: Dictionary) -> bool:
 	var inputs: Dictionary = def.get("inputs", {})
 	var outputs: Dictionary = _business_outputs(def)
 	# Output cap check first: if full, do not pull inputs.
