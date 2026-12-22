@@ -58,12 +58,12 @@ func _init() -> void:
 	instance.consumption_timer = 0.0
 	instance.autosave_timer = 0.0
 	for g in instance.GOODS:
-		instance.town_goods[g] = 20
+		instance.add_building_stock(Vector2i(1, 1), g, 20)
 
 	var passers: Array = []
 	for k in range(PASSERBY_COUNT):
 		var p = spawner.spawn_one()
-		p.position = Vector2(10.0 + k * 5.0, 14.0 * 64.0)
+		p.position = Vector3(10.0 + k * 5.0, 0.0, 14.0 * 64.0)
 		passers.append(p)
 
 	# Warm-up (10 iterations), then reset positions for the timed run.
@@ -74,7 +74,7 @@ func _init() -> void:
 			p._process(DT)
 	for p in passers:
 		if is_instance_valid(p):
-			p.position.y = 14.0 * 64.0
+			p.position.z = 14.0 * 64.0
 			p.position.x = 10.0 + passers.find(p) * 5.0
 
 	var total_usec := 0

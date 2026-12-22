@@ -475,7 +475,7 @@ func get_hover_info(cell: Vector2i) -> String:
 			return "Tavern (%d,%d) - sells ale; a visit pays %d (stock: ale %d, food %d)" % [cell.x, cell.y, ti, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
 		"market":
 			var mi: int = int(_main.get_market_income()) if _main.has_method("get_market_income") else 0
-			return "Market (%d,%d) - sells goods; a visit pays %d" % [cell.x, cell.y, mi]
+			return "Market (%d,%d) - sells goods; a visit pays %d (stock: ale %d, food %d, grain %d)" % [cell.x, cell.y, mi, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food"), _main.get_building_stock(cell, "grain")]
 		"housing":
 			return "Housing (%d,%d) - homes for residents" % [cell.x, cell.y]
 		"farm":
@@ -566,14 +566,11 @@ func _set_text(label: Label, text: String) -> void:
 func show_income_at(cell: Vector2i, amount: int) -> void:
 	if _grid == null or _main == null or amount <= 0:
 		return
-	var world_pos := Vector2((cell.x + 0.5) * 64.0, (cell.y + 0.5) * 64.0)
-	var screen_pos := world_pos
-	var cam = _main.get_viewport().get_camera_2d()
+	var world_pos := Vector3((cell.x + 0.5) * 64.0, 0.0, (cell.y + 0.5) * 64.0)
+	var screen_pos := Vector2(world_pos.x, world_pos.z)
+	var cam = _main.get_viewport().get_camera_3d()
 	if cam != null:
-		var viewport_size: Vector2 = _main.get_viewport().get_visible_rect().size
-		var relative: Vector2 = world_pos - cam.global_position
-		relative = relative.rotated(-cam.rotation) * cam.zoom.x
-		screen_pos = relative + viewport_size * 0.5
+		screen_pos = cam.unproject_position(world_pos)
 	var lbl := Label.new()
 	lbl.text = "+%d" % amount
 	lbl.modulate = Color(0.3, 0.9, 0.4, 1.0)
@@ -585,14 +582,11 @@ func show_income_at(cell: Vector2i, amount: int) -> void:
 	tween.parallel().tween_property(lbl, "modulate:a", 0.0, INCOME_FLOAT_DURATION)
 	tween.finished.connect(lbl.queue_free)
 
-func _world_to_screen(world_pos: Vector2) -> Vector2:
-	var cam = _main.get_viewport().get_camera_2d()
+func _world_to_screen(world_pos: Vector3) -> Vector2:
+	var cam = _main.get_viewport().get_camera_3d()
 	if cam == null:
-		return world_pos
-	var viewport_size: Vector2 = _main.get_viewport().get_visible_rect().size
-	var relative: Vector2 = world_pos - cam.global_position
-	relative = relative.rotated(-cam.rotation) * cam.zoom.x
-	return relative + viewport_size * 0.5
+		return Vector2(world_pos.x, world_pos.z)
+	return cam.unproject_position(world_pos)
 
 func _update_warning_markers() -> void:
 	if _grid == null or not is_instance_valid(_grid) or _main == null:
@@ -643,7 +637,7 @@ func _update_warning_markers() -> void:
 			_warning_markers[cell] = lbl
 		var lbl: Label = _warning_markers[cell]
 		lbl.set_meta("reason", str(targets[cell]))
-		var world_pos := Vector2((cell.x + 0.5) * 64.0, (cell.y + 0.5) * 64.0)
+		var world_pos := Vector3((cell.x + 0.5) * 64.0, 0.0, (cell.y + 0.5) * 64.0)
 		lbl.position = _world_to_screen(world_pos) + Vector2(-16.0, -48.0)
 	# remove markers no longer needed
 	var to_remove: Array = []
@@ -695,7 +689,7 @@ func _process(_delta: float) -> void:
 	# T-060: hover info for the building under the mouse.
 	# T-064: hide hover while the budget panel is open to avoid overlap.
 	if lbl_hover != null and _grid != null and _main != null:
-		var hover_cell: Vector2i = _grid.world_to_cell(_main.get_global_mouse_position())
+		var hover_cell: Vector2i = _grid.screen_to_cell(_main.get_viewport().get_mouse_position())
 		var hover_text: String = get_hover_info(hover_cell)
 		if _warning_markers.has(hover_cell):
 			var m: Label = _warning_markers[hover_cell]
@@ -777,7 +771,7 @@ func _process(_delta: float) -> void:
 		if lbl_dash_spawn != null and _main.has_method("get_spawn_interval"):
 			_set_text(lbl_dash_spawn, "Spawn: %.1fs (%s, %s)" % [_main.get_spawn_interval(), _main.get_weather(), ("day" if (_main.time_sys != null and _main.time_sys.hour >= 6.0 and _main.time_sys.hour < 18.0) else "night")])
 	if lbl_stock != null and _main != null:
-		_set_text(lbl_stock, "Stock: ale %d, food %d, grain %d" % [_main.get_good_stock("ale"), _main.get_good_stock("food"), _main.get_good_stock("grain")])
+		_set_text(lbl_stock, "Total stock: ale %d, food %d, grain %d" % [_main.get_good_stock("ale"), _main.get_good_stock("food"), _main.get_good_stock("grain")])
 	if lbl_alerts != null and _main != null:
 		var alerts: Array = []
 		if _main.get_good_stock("ale") <= 0:

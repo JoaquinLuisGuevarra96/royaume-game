@@ -1,10 +1,9 @@
-extends Node2D
+extends Node3D
 
-const CELL_SIZE := 64
+const CELL_SIZE := 64.0
 const GRID_W := 24
 const GRID_H := 16
 const SPRITE_LIFT := 8.0
-# T-057: main road on row 8; passerbys reach businesses within 4 rows of it.
 const ROAD_ROW := 8
 const ROAD_REACH_ROWS := 4
 const PASSERBY_BUSINESSES := ["inn", "tavern", "market"]
@@ -18,161 +17,178 @@ var tex_road: Texture2D
 var tex_counting_house: Texture2D
 var tex_courthouse: Texture2D
 var tex_grass: Texture2D
-
-func _ready() -> void:
-	if ResourceLoader.exists("res://assets/sprites/inn.png"):
-		tex_inn = load("res://assets/sprites/inn.png")
-	if ResourceLoader.exists("res://assets/sprites/tavern.png"):
-		tex_tavern = load("res://assets/sprites/tavern.png")
-	if ResourceLoader.exists("res://assets/sprites/market.png"):
-		tex_market = load("res://assets/sprites/market.png")
-	if ResourceLoader.exists("res://assets/sprites/housing.png"):
-		tex_housing = load("res://assets/sprites/housing.png")
-	if ResourceLoader.exists("res://assets/sprites/farm.png"):
-		tex_farm = load("res://assets/sprites/farm.png")
-	if ResourceLoader.exists("res://assets/sprites/road.png"):
-		tex_road = load("res://assets/sprites/road.png")
-	if ResourceLoader.exists("res://assets/sprites/counting_house.png"):
-		tex_counting_house = load("res://assets/sprites/counting_house.png")
-	if ResourceLoader.exists("res://assets/sprites/courthouse.png"):
-		tex_courthouse = load("res://assets/sprites/courthouse.png")
-	if ResourceLoader.exists("res://assets/sprites/grass.png"):
-		tex_grass = load("res://assets/sprites/grass.png")
+var tex_town_hall: Texture2D
+var tex_brewery: Texture2D
 
 var placed: Dictionary = {}  # Vector2i -> Color
-var buildings: Dictionary = {}  # Vector2i -> String (building type)
+var buildings: Dictionary = {}  # Vector2i -> String
 
-func _draw() -> void:
+var _ground: MeshInstance3D
+var _placed_nodes: Dictionary = {}  # Vector2i -> MeshInstance3D
+var _building_nodes: Dictionary = {}  # Vector2i -> Node3D
+
+func _ready() -> void:
+	_load_textures()
+	_build_ground()
+
+func _load_textures() -> void:
+	var pairs := {
+		"inn": "res://assets/sprites/inn.png",
+		"tavern": "res://assets/sprites/tavern.png",
+		"market": "res://assets/sprites/market.png",
+		"housing": "res://assets/sprites/housing.png",
+		"farm": "res://assets/sprites/farm.png",
+		"road": "res://assets/sprites/road.png",
+		"counting_house": "res://assets/sprites/counting_house.png",
+		"courthouse": "res://assets/sprites/courthouse.png",
+		"grass": "res://assets/sprites/grass.png",
+	}
+	for k in pairs:
+		var p: String = pairs[k]
+		if ResourceLoader.exists(p):
+			var t := load(p) as Texture2D
+			match k:
+				"inn": tex_inn = t
+				"tavern": tex_tavern = t
+				"market": tex_market = t
+				"housing": tex_housing = t
+				"farm": tex_farm = t
+				"road": tex_road = t
+				"counting_house": tex_counting_house = t
+				"courthouse": tex_courthouse = t
+				"grass": tex_grass = t
+	# town_hall and brewery have no sprites; use colors.
+
+func _build_ground() -> void:
+	_ground = MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(GRID_W * CELL_SIZE, GRID_H * CELL_SIZE)
+	_ground.mesh = plane
+	var mat := StandardMaterial3D.new()
 	if tex_grass != null:
-		draw_texture_rect(tex_grass, Rect2(0, 0, GRID_W * CELL_SIZE, GRID_H * CELL_SIZE), true)
+		mat.albedo_texture = tex_grass
+		mat.uv1_scale = Vector3(GRID_W, GRID_H, 1)
 	else:
-		draw_rect(Rect2(0, 0, GRID_W * CELL_SIZE, GRID_H * CELL_SIZE), Color(0.42, 0.62, 0.32))
-	# T-057: draw the main road as terrain under the buildings. It is not in
-	# placed, so building placement on row 8 stays allowed.
+		mat.albedo_color = Color(0.42, 0.62, 0.32)
+	_ground.material_override = mat
+	_ground.position = Vector3(GRID_W * CELL_SIZE * 0.5, 0.0, GRID_H * CELL_SIZE * 0.5)
+	add_child(_ground)
+	# road strip
+	_add_road_strip(ROAD_ROW)
+
+func _add_road_strip(row: int) -> void:
 	for x in range(GRID_W):
-		var road_rect := Rect2(x * CELL_SIZE, ROAD_ROW * CELL_SIZE, CELL_SIZE, CELL_SIZE)
-		if tex_road != null:
-			draw_texture_rect(tex_road, road_rect, false)
-		else:
-			draw_rect(road_rect, Color(0.62, 0.52, 0.38))
-	for x in range(GRID_W + 1):
-		draw_line(Vector2(x * CELL_SIZE, 0), Vector2(x * CELL_SIZE, GRID_H * CELL_SIZE), Color(0.25, 0.25, 0.25), 1.0)
-	for y in range(GRID_H + 1):
-		draw_line(Vector2(0, y * CELL_SIZE), Vector2(GRID_W * CELL_SIZE, y * CELL_SIZE), Color(0.25, 0.25, 0.25), 1.0)
-	for cell in placed:
-		var r := Rect2(cell.x * CELL_SIZE, cell.y * CELL_SIZE, CELL_SIZE, CELL_SIZE)
-		if tex_road != null:
-			draw_texture_rect(tex_road, r, false)
-		else:
-			var c: Color = placed[cell]
-			draw_rect(r, c)
-	# Camera rotation: keep building sprites upright (billboard).
-	var _cam = get_viewport().get_camera_2d()
-	var cam_rot: float = 0.0 if _cam == null else _cam.rotation
-	for cell in buildings:
-		var btype: String = buildings[cell]
-		# Shadow stays in world space; sprite is counter-rotated.
-		var shadow := Rect2(cell.x * CELL_SIZE + 8.0, cell.y * CELL_SIZE + CELL_SIZE - 10.0, CELL_SIZE - 16.0, 10.0)
-		draw_rect(shadow, Color(0.0, 0.0, 0.0, 0.25))
-		var tex: Texture2D = null
-		match btype:
-			"inn":
-				tex = tex_inn
-			"tavern":
-				tex = tex_tavern
-			"market":
-				tex = tex_market
-			"housing":
-				tex = tex_housing
-			"farm":
-				tex = tex_farm
-			"counting_house":
-				tex = tex_counting_house
-			"courthouse":
-				tex = tex_courthouse
-		var center := Vector2(cell.x * CELL_SIZE + CELL_SIZE * 0.5, cell.y * CELL_SIZE - SPRITE_LIFT + CELL_SIZE * 0.5)
-		draw_set_transform(center, cam_rot, Vector2.ONE)
-		if tex != null:
-			draw_texture_rect(tex, Rect2(-CELL_SIZE * 0.5, -CELL_SIZE * 0.5, CELL_SIZE, CELL_SIZE), false)
-		else:
-			var bc: Color = Color(0.2, 0.4, 0.7)
-			match btype:
-				"inn":
-					bc = Color(0.2, 0.4, 0.7)
-				"tavern":
-					bc = Color(0.5, 0.2, 0.6)
-				"market":
-					bc = Color(0.8, 0.7, 0.2)
-				"housing":
-					bc = Color(0.7, 0.4, 0.2)
-				"farm":
-					bc = Color(0.3, 0.6, 0.2)
-				"counting_house":
-					bc = Color(0.6, 0.5, 0.2)
-				"courthouse":
-					bc = Color(0.45, 0.35, 0.55)
-				"town_hall":
-					bc = Color(0.7, 0.6, 0.3)
-				"brewery":
-					bc = Color(0.55, 0.35, 0.15)
-			draw_rect(Rect2(-CELL_SIZE * 0.5, -CELL_SIZE * 0.5, CELL_SIZE, CELL_SIZE), bc)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_place_flat_tile(Vector2i(x, row), Color(0.62, 0.52, 0.38), tex_road)
+
+func _place_flat_tile(cell: Vector2i, color: Color, tex: Texture2D = null) -> void:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(CELL_SIZE, CELL_SIZE)
+	mi.mesh = q
+	var mat := StandardMaterial3D.new()
+	if tex != null:
+		mat.albedo_texture = tex
+	else:
+		mat.albedo_color = color
+	mi.material_override = mat
+	mi.position = Vector3(cell.x * CELL_SIZE + CELL_SIZE * 0.5, 0.01, cell.y * CELL_SIZE + CELL_SIZE * 0.5)
+	mi.rotation_degrees = Vector3(-90, 0, 0)
+	add_child(mi)
+	_placed_nodes[cell] = mi
 
 func place_tile(cell: Vector2i, color: Color = Color(0.6, 0.4, 0.2)) -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
 		return false
 	placed[cell] = color
-	queue_redraw()
+	if not _placed_nodes.has(cell):
+		_place_flat_tile(cell, color, tex_road)
 	return true
 
 func remove_tile(cell: Vector2i) -> void:
 	if placed.erase(cell):
-		queue_redraw()
-
+		if _placed_nodes.has(cell):
+			var n = _placed_nodes[cell]
+			if is_instance_valid(n):
+				n.queue_free()
+			_placed_nodes.erase(cell)
+	
 func place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
 		return false
 	if placed.has(cell) or buildings.has(cell):
 		return false
 	buildings[cell] = btype
-	queue_redraw()
+	place_building_node(cell, btype)
 	return true
+
+func remove_building(cell: Vector2i) -> void:
+	if buildings.erase(cell):
+		if _building_nodes.has(cell):
+			var n = _building_nodes[cell]
+			if is_instance_valid(n):
+				n.queue_free()
+			_building_nodes.erase(cell)
+	
+func _tex_for(btype: String) -> Texture2D:
+	match btype:
+		"inn": return tex_inn
+		"tavern": return tex_tavern
+		"market": return tex_market
+		"housing": return tex_housing
+		"farm": return tex_farm
+		"counting_house": return tex_counting_house
+		"courthouse": return tex_courthouse
+	return null
+
+func _color_for(btype: String) -> Color:
+	match btype:
+		"inn": return Color(0.2, 0.4, 0.7)
+		"tavern": return Color(0.5, 0.2, 0.6)
+		"market": return Color(0.8, 0.7, 0.2)
+		"housing": return Color(0.7, 0.4, 0.2)
+		"farm": return Color(0.3, 0.6, 0.2)
+		"counting_house": return Color(0.6, 0.5, 0.2)
+		"courthouse": return Color(0.45, 0.35, 0.55)
+		"town_hall": return Color(0.7, 0.6, 0.3)
+		"brewery": return Color(0.55, 0.35, 0.15)
+	return Color(0.2, 0.4, 0.7)
 
 func get_buildings() -> Dictionary:
 	return buildings.duplicate()
 
 func is_inn_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "inn"
-
 func is_tavern_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "tavern"
-
 func is_market_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "market"
-
 func is_housing_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "housing"
-
 func is_farm_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "farm"
-
 func is_courthouse_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "courthouse"
-
 func is_town_hall_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "town_hall"
 
-func remove_building(cell: Vector2i) -> void:
-	if buildings.erase(cell):
-		queue_redraw()
+func world_to_cell(world_pos: Vector3) -> Vector2i:
+	return Vector2i(int(floor(world_pos.x / CELL_SIZE)), int(floor(world_pos.z / CELL_SIZE)))
 
-func world_to_cell(world_pos: Vector2) -> Vector2i:
-	return Vector2i(int(floor(world_pos.x / CELL_SIZE)), int(floor(world_pos.y / CELL_SIZE)))
+func screen_to_cell(screen_pos: Vector2) -> Vector2i:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return Vector2i(-1, -1)
+	var from := cam.project_ray_origin(screen_pos)
+	var dir := cam.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.0001:
+		return Vector2i(-1, -1)
+	var t := -from.y / dir.y
+	var hit := from + dir * t
+	return Vector2i(int(floor(hit.x / CELL_SIZE)), int(floor(hit.z / CELL_SIZE)))
 
 func is_road_cell(cell: Vector2i) -> bool:
 	return cell.y == ROAD_ROW and cell.x >= 0 and cell.x < GRID_W
 
-# T-057: empty when passerbys can reach the cell; otherwise the reason why not.
 func get_reach_problem(cell: Vector2i) -> String:
 	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
 		return "outside the map"
@@ -190,7 +206,6 @@ func get_reach_problem(cell: Vector2i) -> String:
 		y += step
 	return ""
 
-# Nearest reachable building of the given type, or (-1, -1) when none exists.
 func find_nearest_building(btype: String, from_cell: Vector2i) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_cost := -1
@@ -223,9 +238,9 @@ func load_placed_from_array(arr: Array) -> void:
 	placed.clear()
 	for e in arr:
 		var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
-		var c := Color(float(e.get("r", 0.6)), float(e.get("g", 0.4)), float(e.get("b", 0.2)))
-		placed[cell] = c
-	queue_redraw()
+		placed[cell] = Color(float(e.get("r", 0.6)), float(e.get("g", 0.4)), float(e.get("b", 0.2)))
+		if not _placed_nodes.has(cell):
+			_place_flat_tile(cell, placed[cell], tex_road)
 
 func get_buildings_array() -> Array:
 	var arr: Array = []
@@ -235,7 +250,52 @@ func get_buildings_array() -> Array:
 
 func load_buildings_from_array(arr: Array) -> void:
 	buildings.clear()
+	# free existing building nodes
+	for k in _building_nodes.keys():
+		var n = _building_nodes[k]
+		if is_instance_valid(n):
+			n.queue_free()
+	_building_nodes.clear()
 	for e in arr:
 		var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
 		buildings[cell] = str(e.get("type", "inn"))
-	queue_redraw()
+		# create node
+		place_building_node(cell, buildings[cell])
+
+func place_building_node(cell: Vector2i, btype: String) -> void:
+	# helper used by load to create visuals without re-checking placement
+	var root := Node3D.new()
+	root.position = Vector3(cell.x * CELL_SIZE + CELL_SIZE * 0.5, 0.0, cell.y * CELL_SIZE + CELL_SIZE * 0.5)
+	var sh := MeshInstance3D.new()
+	var sq := QuadMesh.new()
+	sq.size = Vector2(CELL_SIZE - 16.0, 10.0)
+	sh.mesh = sq
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.0, 0.0, 0.0, 0.25)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sh.material_override = smat
+	sh.position = Vector3(0.0, 0.02, CELL_SIZE * 0.5 - 5.0)
+	sh.rotation_degrees = Vector3(-90, 0, 0)
+	root.add_child(sh)
+	var sp := Sprite3D.new()
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	var tex: Texture2D = _tex_for(btype)
+	if tex != null:
+		sp.texture = tex
+		var tw := float(tex.get_width())
+		if tw > 0.0:
+			sp.pixel_size = CELL_SIZE / tw
+	else:
+		var qm := QuadMesh.new()
+		qm.size = Vector2(CELL_SIZE, CELL_SIZE)
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = _color_for(btype)
+		mi.material_override = m
+		mi.position = Vector3(0.0, CELL_SIZE * 0.5, 0.0)
+		root.add_child(mi)
+	sp.position = Vector3(0.0, CELL_SIZE * 0.5, 0.0)
+	root.add_child(sp)
+	add_child(root)
+	_building_nodes[cell] = root
