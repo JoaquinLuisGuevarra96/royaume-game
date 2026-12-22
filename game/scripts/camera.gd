@@ -7,7 +7,15 @@ const ZOOM_MAX := 1200.0
 const ZOOM_DURATION := 0.22
 const ROTATE_STEP := PI / 4.0
 const DEFAULT_PIVOT := Vector3(768.0, 0.0, 512.0)
-const DEFAULT_OFFSET := Vector3(0.0, 1200.0, 816.0)
+# Length of the old offset (0, 1200, 816); the camera always sits on this orbit.
+const ORBIT_RADIUS := 1451.16
+# DST zoom: pitch is a plain linear map of the zoom distance, not eased itself.
+# The curved feel comes from the ease-out cubic on the zoom size.
+# Zoomed in (size min): 30 degrees, low and flat. Zoomed out: 60 degrees, top-down.
+const MIN_PITCH_DEG := 30.0
+const MAX_PITCH_DEG := 60.0
+# DST keeps FOV fixed; zoom comes from distance and pitch, not from FOV.
+const FOV_DEG := 35.0
 # Map bounds (24 x 16 cells of 64), so focus stays on the map.
 const MAP_MIN := Vector2(0.0, 0.0)
 const MAP_MAX := Vector2(1536.0, 1024.0)
@@ -23,6 +31,7 @@ var _zooming := false
 
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
+	fov = FOV_DEG
 	size = 700.0
 	_zoom_start = size
 	_zoom_target = size
@@ -78,9 +87,17 @@ func _cursor_ground_point() -> Vector3:
 func _clamp_to_map(p: Vector3) -> Vector3:
 	return Vector3(clampf(p.x, MAP_MIN.x, MAP_MAX.x), 0.0, clampf(p.z, MAP_MIN.y, MAP_MAX.y))
 
+# Pitch from zoom distance: 30 degrees at min zoom, 60 degrees at max zoom,
+# linear in between. It follows the eased zoom size, so it moves smoothly.
+func _pitch_for_size(view_size: float) -> float:
+	var t := clampf((view_size - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN), 0.0, 1.0)
+	return deg_to_rad(lerpf(MIN_PITCH_DEG, MAX_PITCH_DEG, t))
+
 # Orbit the camera around the ground pivot point so the view turns in place.
 func _apply_rotation() -> void:
-	position = _pivot + Basis(Vector3.UP, _yaw) * DEFAULT_OFFSET
+	var pitch := _pitch_for_size(size)
+	var offset := Vector3(0.0, sin(pitch), cos(pitch)) * ORBIT_RADIUS
+	position = _pivot + Basis(Vector3.UP, _yaw) * offset
 	look_at(_pivot, Vector3.UP)
 
 func _process(delta: float) -> void:

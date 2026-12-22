@@ -2516,12 +2516,26 @@ func _init():
 		var target_z2: float = cam3.get("_zoom_target")
 		if absf((target_z2 / target_z1) - (target_z1 / size_before)) > 0.0001:
 			failures.append("camera zoom steps are not curve-like (ratios %f, %f)" % [target_z1 / size_before, target_z2 / target_z1])
+		# Pitch is a linear map of zoom distance: 30 deg at min, 60 deg at max.
+		# FOV stays fixed.
+		var p_min_z: float = rad_to_deg(cam3._pitch_for_size(200.0))
+		var p_max_z: float = rad_to_deg(cam3._pitch_for_size(1200.0))
+		var p_mid_z: float = rad_to_deg(cam3._pitch_for_size(700.0))
+		if absf(p_min_z - 30.0) > 0.01 or absf(p_max_z - 60.0) > 0.01:
+			failures.append("camera pitch range is not 30 to 60 degrees (%f, %f)" % [p_min_z, p_max_z])
+		elif absf(p_mid_z - 45.0) > 0.01:
+			failures.append("camera pitch is not linear in zoom (%f)" % p_mid_z)
+		if absf(cam3.fov - 35.0) > 0.01:
+			failures.append("camera FOV is not the fixed 35 degrees (%f)" % cam3.fov)
+		var pos_before_z: Vector3 = cam3.position
 		# Half of the zoom time: ease-out is past the linear midpoint.
 		cam3._process(0.11)
 		if cam3.size >= size_before or cam3.size <= target_z2:
 			failures.append("camera zoom did not move partway to its target")
 		elif cam3.size > (size_before + target_z2) * 0.5:
 			failures.append("camera zoom is not ease-out (size %f)" % cam3.size)
+		if cam3.position.y >= pos_before_z.y:
+			failures.append("camera did not get lower when zooming in")
 		var focus_target_z: Vector3 = cam3.get("_focus_target")
 		var pivot_mid_z: Vector3 = cam3.get("_pivot")
 		if pivot_before_z.distance_to(focus_target_z) > 10.0:
