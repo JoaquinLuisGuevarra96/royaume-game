@@ -20,8 +20,8 @@ func _init():
 	var failures: Array = []
 
 	# Structural checks.
-	if instance.get_node_or_null("Camera2D") == null:
-		failures.append("Camera2D missing")
+	if instance.get_node_or_null("Camera3D") == null:
+		failures.append("Camera3D missing")
 
 	var grid = instance.get_node_or_null("GridMap")
 	if grid == null:
@@ -152,7 +152,7 @@ func _init():
 			var rp = passerbys.spawn_one()
 			if rp != null:
 				rp.wanted_type = "inn"
-				rp.position = Vector2(rcell.x * 64 + 32, rcell.y * 64 + 32)
+				rp.position = Vector3(rcell.x * 64 + 32, 0.0, rcell.y * 64 + 32)
 				rp.grid = grid
 				rp._process(0.0)
 				rp._process(0.0)
@@ -177,7 +177,7 @@ func _init():
 		var rp2 = passerbys.spawn_one()
 		if rp2 != null:
 			rp2.wanted_type = "inn"
-			rp2.position = Vector2(rcell.x * 64 + 32, rcell.y * 64 + 32)
+			rp2.position = Vector3(rcell.x * 64 + 32, 0.0, rcell.y * 64 + 32)
 			rp2.grid = grid
 			rp2._process(0.0)
 			rp2._process(0.0)
@@ -362,7 +362,7 @@ func _init():
 	# Behavior: resource alerts show in the alert bar.
 	var ui_node = instance.get_node_or_null("UI")
 	if ui_node != null and ui_node.has_method("get_alert_text"):
-		instance.town_goods = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		instance.building_stock.clear()
 		instance.money = 5
 		instance.happiness = 20.0
 		await process_frame
@@ -374,9 +374,10 @@ func _init():
 		if not atext.contains("Unhappy residents"):
 			failures.append("unhappy alert missing")
 		# resolved state clears alerts
-		instance.town_goods["food"] = 5
-		instance.town_goods["ale"] = 5
-		instance.town_goods["grain"] = 5
+		var vcell := Vector2i(-1, -1)
+		instance.add_building_stock(vcell, "food", 5)
+		instance.add_building_stock(vcell, "ale", 5)
+		instance.add_building_stock(vcell, "grain", 5)
 		instance.money = 100
 		instance.happiness = 80.0
 		await process_frame
@@ -384,9 +385,7 @@ func _init():
 		if not atext2.contains("none"):
 			failures.append("alerts did not clear (got: %s)" % atext2)
 		# restore defaults so later checks are unaffected
-		instance.town_goods["food"] = 0
-		instance.town_goods["ale"] = 0
-		instance.town_goods["grain"] = 0
+		instance.building_stock.clear()
 
 	# Behavior: time advances (direct _process, deterministic).
 	if ts != null:
@@ -432,7 +431,7 @@ func _init():
 		var p2 = passerbys.spawn_one()
 		if p2 != null:
 			p2.wanted_type = "inn"
-			p2.position = Vector2(income_cell.x * 64 + 32, income_cell.y * 64 + 32)
+			p2.position = Vector3(income_cell.x * 64 + 32, 0.0, income_cell.y * 64 + 32)
 			p2.grid = grid
 			p2._process(0.0)
 			p2._process(0.0)
@@ -489,7 +488,7 @@ func _init():
 			var pb = passerbys.spawn_one()
 			if pb != null:
 				pb.wanted_type = "inn"
-				pb.position = Vector2(bcell.x * 64 + 32, bcell.y * 64 + 32)
+				pb.position = Vector3(bcell.x * 64 + 32, 0.0, bcell.y * 64 + 32)
 				pb.grid = grid
 				pb._process(0.0)
 			var b_after: Dictionary = instance.get_budget()
@@ -665,8 +664,10 @@ func _init():
 	# Behavior: inn goods and stock (T-012).
 	if instance.has_method("restock_inn"):
 		instance.money = 500
-		instance.town_goods["ale"] = 0
-		instance.town_goods["food"] = 0
+		instance.building_stock.clear()
+		var scell0 := Vector2i(20, 8)
+		if grid != null and grid.has_method("place_building"):
+			grid.place_building(scell0, "inn")
 		var stock_pre_money: int = instance.money
 		if not instance.restock_inn():
 			failures.append("restock_inn failed with enough money")
@@ -681,25 +682,24 @@ func _init():
 		# visit with stock grants bonus
 		if grid != null and grid.has_method("place_building"):
 			var scell := Vector2i(20, 8)
-			grid.place_building(scell, "inn")
-			instance.town_goods["ale"] = 1
-			instance.town_goods["food"] = 1
+			instance.building_stock.clear()
+			instance.add_building_stock(scell, "ale", 1)
+			instance.add_building_stock(scell, "food", 1)
 			var m_before: int = instance.money
 			var pb = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if pb != null:
 				pb.wanted_type = "inn"
-				pb.position = Vector2(scell.x * 64 + 32, scell.y * 64 + 32)
+				pb.position = Vector3(scell.x * 64 + 32, 0.0, scell.y * 64 + 32)
 				pb.grid = grid
 				pb._process(0.0)
 				pb._process(0.0)
 				var expected: int = instance.get_income_per_visit() + 10
 				if instance.money != m_before + expected:
 					failures.append("stocked visit did not grant bonus (expected %d)" % expected)
-				if instance.get_good_stock("ale") != 0 or instance.get_good_stock("food") != 0:
+				if instance.get_building_stock(scell, "ale") != 0 or instance.get_building_stock(scell, "food") != 0:
 					failures.append("stock not consumed on visit")
 		# visit without stock grants base only
-		instance.town_goods["ale"] = 0
-		instance.town_goods["food"] = 0
+		instance.building_stock.clear()
 		var m_before2: int = instance.money
 		if grid != null:
 			var scell2 := Vector2i(21, 8)
@@ -707,26 +707,28 @@ func _init():
 			var pb2 = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if pb2 != null:
 				pb2.wanted_type = "inn"
-				pb2.position = Vector2(scell2.x * 64 + 32, scell2.y * 64 + 32)
+				pb2.position = Vector3(scell2.x * 64 + 32, 0.0, scell2.y * 64 + 32)
 				pb2.grid = grid
 				pb2._process(0.0)
 				pb2._process(0.0)
 				if instance.money != m_before2 + instance.get_income_per_visit():
 					failures.append("unstocked visit did not grant base income only")
 		# save/load stock
-		instance.town_goods["ale"] = 3
-		instance.town_goods["food"] = 4
+		var scell3 := Vector2i(20, 8)
+		instance.building_stock.clear()
+		instance.building_stock.clear()
+		instance.add_building_stock(scell3, "ale", 3)
+		instance.add_building_stock(scell3, "food", 4)
 		if instance.save_game():
-			instance.town_goods["ale"] = 0
-			instance.town_goods["food"] = 0
+			instance.building_stock.clear()
+			instance.building_stock.clear()
 			if not instance.load_game():
 				failures.append("load_game failed for stock check")
 			elif instance.get_good_stock("ale") != 3 or instance.get_good_stock("food") != 4:
 				failures.append("stock did not persist across save/load")
 		else:
 			failures.append("save_game failed for stock check")
-		instance.town_goods["ale"] = 0
-		instance.town_goods["food"] = 0
+		instance.building_stock.clear()
 	else:
 		failures.append("restock_inn missing")
 
@@ -739,13 +741,13 @@ func _init():
 			if not grid.is_tavern_at(tcell):
 				failures.append("tavern not tracked")
 			instance.money = 500
-			instance.town_goods["ale"] = 0
-			instance.town_goods["food"] = 0
+			instance.building_stock.clear()
+			instance.building_stock.clear()
 			var tm_before: int = instance.money
 			var tp = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if tp != null:
 				tp.wanted_type = "tavern"
-				tp.position = Vector2(tcell.x * 64 + 32, tcell.y * 64 + 32)
+				tp.position = Vector3(tcell.x * 64 + 32, 0.0, tcell.y * 64 + 32)
 				tp.grid = grid
 				tp._process(0.0)
 				tp._process(0.0)
@@ -753,15 +755,17 @@ func _init():
 				if instance.money != tm_before + expected_t:
 					failures.append("tavern visit did not grant income (expected %d)" % expected_t)
 			# stocked tavern visit grants bonus
-			instance.town_goods["ale"] = 1
-			instance.town_goods["food"] = 1
+			instance.building_stock.clear()
+			instance.building_stock.clear()
+			var tcell2 := Vector2i(23, 8)
+			instance.add_building_stock(tcell2, "ale", 1)
+			instance.add_building_stock(tcell2, "food", 1)
 			var tm_before2: int = instance.money
 			var tp2 = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if tp2 != null:
-				var tcell2 := Vector2i(23, 8)
 				grid.place_building(tcell2, "tavern")
 				tp2.wanted_type = "tavern"
-				tp2.position = Vector2(tcell2.x * 64 + 32, tcell2.y * 64 + 32)
+				tp2.position = Vector3(tcell2.x * 64 + 32, 0.0, tcell2.y * 64 + 32)
 				tp2.grid = grid
 				tp2._process(0.0)
 				tp2._process(0.0)
@@ -787,7 +791,7 @@ func _init():
 			var mp = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 			if mp != null:
 				mp.wanted_type = "market"
-				mp.position = Vector2(mcell.x * 64 + 32, mcell.y * 64 + 32)
+				mp.position = Vector3(mcell.x * 64 + 32, 0.0, mcell.y * 64 + 32)
 				mp.grid = grid
 				mp._process(0.0)
 				mp._process(0.0)
@@ -795,14 +799,16 @@ func _init():
 					failures.append("market visit did not grant income")
 		# buy/sell methods
 		instance.market_ale_stock = 3
-		instance.town_goods["ale"] = 0
+		instance.building_stock.clear()
+		instance.building_stock.clear()
 		instance.money = 100
 		if not instance.buy_ale(1):
 			failures.append("buy_ale failed")
 		else:
 			if instance.get_good_stock("ale") != 1 or instance.market_ale_stock != 2:
 				failures.append("buy_ale did not move stock")
-		instance.town_goods["ale"] = 1
+		instance.building_stock.clear()
+		instance.add_building_stock(mcell, "ale", 1)
 		instance.market_ale_stock = 0
 		instance.money = 0
 		if not instance.sell_ale(1):
@@ -844,8 +850,9 @@ func _init():
 			failures.append("unemployed count wrong (expected 0)")
 		# consumption timer
 		instance.population = 4
-		instance.town_goods["ale"] = 10
-		instance.town_goods["food"] = 10
+		instance.building_stock.clear()
+		instance.add_building_stock(Vector2i(0, 0), "ale", 10)
+		instance.add_building_stock(Vector2i(0, 0), "food", 10)
 		instance.happiness = 50.0
 		instance.money = 0
 		instance.consumption_timer = 59.0
@@ -881,7 +888,8 @@ func _init():
 			if instance.try_place_building(fcell3, "farm"):
 				failures.append("farm placed without money")
 		# production timer: the farm now runs on the generic business tick.
-		instance.town_goods["grain"] = 0
+		instance.building_stock.clear()
+		instance.building_stock.clear()
 		instance.population = 0
 		instance.consumption_timer = 0.0
 		instance.business_timers.clear()
@@ -894,17 +902,18 @@ func _init():
 		instance._process(2.0)
 		if instance.get_farm_stock_total() < 5:
 			failures.append("farm did not produce grain through the generic tick")
-		# save/load grain into town_goods
-		instance.town_goods["grain"] = 7
+		# save/load grain
+		instance.building_stock.clear()
+		instance.add_building_stock(Vector2i(0, 0), "grain", 7)
 		if instance.save_game():
-			instance.town_goods["grain"] = 0
+			instance.building_stock.clear()
 			if not instance.load_game():
 				failures.append("load_game failed for farm stock check")
 			elif instance.get_farm_stock_total() != 7:
 				failures.append("grain did not persist across save/load")
 		else:
 			failures.append("save_game failed for farm stock check")
-		instance.town_goods["grain"] = 0
+		instance.building_stock.clear()
 
 	# Behavior: town interconnection model (T-030): registry, cap, generic tick, brewery, save/load.
 	if instance.has_method("get_good_stock") and instance.has_method("add_good") and instance.has_method("take_good"):
@@ -913,7 +922,8 @@ func _init():
 				failures.append("goods registry missing %s" % good)
 		if not instance.GOODS["grain"].has("name") or not instance.GOODS["grain"].has("price") or not instance.GOODS["grain"].has("category"):
 			failures.append("good definition incomplete")
-		instance.town_goods["grain"] = 0
+		instance.building_stock.clear()
+		instance.building_stock.clear()
 		if instance.add_good("grain", 5) != 5 or instance.get_good_stock("grain") != 5:
 			failures.append("add_good did not add 5 grain")
 		if instance.add_good("grain", 100) != instance.GOOD_STOCK_CAP - 5:
@@ -935,9 +945,9 @@ func _init():
 		if grid.place_building(bcell, "brewery"):
 			instance.population = 0
 			instance.consumption_timer = 0.0
-			instance.town_goods["grain"] = 3
+			instance.building_stock.clear()
+			instance.building_stock.clear()
 			instance.add_building_stock(bcell, "grain", 3)
-			instance.town_goods["ale"] = 0
 			instance.money = 100
 			instance.business_timers.clear()
 			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
@@ -956,7 +966,6 @@ func _init():
 			if instance.total_expenses != bexp_before + instance.BREWERY_UPKEEP:
 				failures.append("brewery upkeep not booked as an expense")
 			# No grain: no ale, no upkeep.
-			instance.town_goods["grain"] = 0
 			for _c in instance.building_stock.keys():
 				instance.building_stock[_c]["grain"] = 0
 			var ale_before: int = instance.get_good_stock("ale")
@@ -968,9 +977,9 @@ func _init():
 			if instance.money != money_before_b:
 				failures.append("brewery paid upkeep without grain")
 			# Output cap blocks production and keeps the grain.
-			instance.town_goods["grain"] = 3
+			instance.building_stock.clear()
+			instance.building_stock.clear()
 			instance.add_building_stock(bcell, "grain", 3)
-			instance.town_goods["ale"] = instance.GOOD_STOCK_CAP
 			instance.add_building_stock(bcell, "ale", instance.GOOD_STOCK_CAP)
 			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
 			instance._process(2.0)
@@ -979,9 +988,9 @@ func _init():
 			if instance.get_good_stock("ale") != instance.GOOD_STOCK_CAP:
 				failures.append("ale stock above the cap")
 			# Pause stops the business tick.
-			instance.town_goods["grain"] = 3
+			instance.building_stock.clear()
+			instance.building_stock.clear()
 			instance.add_building_stock(bcell, "grain", 3)
-			instance.town_goods["ale"] = 0
 			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
 			if time_sys_b != null:
 				time_sys_b.set_paused(true)
@@ -991,14 +1000,14 @@ func _init():
 			if time_sys_b != null:
 				time_sys_b.set_paused(false)
 			# Save/load town goods and business timers.
-			instance.town_goods["grain"] = 7
+			instance.building_stock.clear()
+			instance.building_stock.clear()
 			instance.add_building_stock(bcell, "grain", 7)
-			instance.town_goods["ale"] = 2
 			instance.add_building_stock(bcell, "ale", 2)
 			instance.business_timers[bcell] = 12.5
 			if instance.save_game():
-				instance.town_goods["grain"] = 0
-				instance.town_goods["ale"] = 0
+				instance.building_stock.clear()
+				instance.building_stock.clear()
 				instance.business_timers.clear()
 				if not instance.load_game():
 					failures.append("load_game failed for town goods check")
@@ -1010,8 +1019,8 @@ func _init():
 				failures.append("save_game failed for town goods check")
 			grid.remove_building(bcell)
 			instance.business_timers.clear()
-			instance.town_goods["grain"] = 0
-			instance.town_goods["ale"] = 0
+			instance.building_stock.clear()
+			instance.building_stock.clear()
 		else:
 			failures.append("brewery placement failed")
 	else:
@@ -1065,16 +1074,17 @@ func _init():
 	# Behavior: needs and wants (T-014): partial bonus and happiness.
 	if instance.has_method("on_passerby_visited"):
 		instance.population = instance.get_resident_capacity()
-		instance.town_goods["ale"] = 1
-		instance.town_goods["food"] = 0
+		instance.building_stock.clear()
+		instance.building_stock.clear()
+		var pcell := Vector2i(18, 8)
+		instance.add_building_stock(pcell, "ale", 1)
 		instance.happiness = 50.0
 		var pm_before: int = instance.money
 		var pp = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
 		if pp != null:
-			var pcell := Vector2i(18, 8)
 			grid.place_building(pcell, "inn")
 			pp.wanted_type = "inn"
-			pp.position = Vector2(pcell.x * 64 + 32, pcell.y * 64 + 32)
+			pp.position = Vector3(pcell.x * 64 + 32, 0.0, pcell.y * 64 + 32)
 			pp.grid = grid
 			pp._process(0.0)
 			pp._process(0.0)
@@ -1084,8 +1094,8 @@ func _init():
 		if absf(instance.happiness - 50.0) > 0.001:
 			failures.append("happiness changed on partial visit")
 		# no stock: base only, happiness down
-		instance.town_goods["ale"] = 0
-		instance.town_goods["food"] = 0
+		instance.building_stock.clear()
+		instance.building_stock.clear()
 		instance.happiness = 50.0
 		var pm_before2: int = instance.money
 		var pp2 = passerbys.spawn_one() if passerbys != null and passerbys.has_method("spawn_one") else null
@@ -1093,7 +1103,7 @@ func _init():
 			var pcell2 := Vector2i(19, 8)
 			grid.place_building(pcell2, "inn")
 			pp2.wanted_type = "inn"
-			pp2.position = Vector2(pcell2.x * 64 + 32, pcell2.y * 64 + 32)
+			pp2.position = Vector3(pcell2.x * 64 + 32, 0.0, pcell2.y * 64 + 32)
 			pp2.grid = grid
 			pp2._process(0.0)
 			pp2._process(0.0)
@@ -1104,7 +1114,8 @@ func _init():
 
 	# Behavior: production chains (farm -> market, farm -> tavern bonus).
 	if instance.has_method("sell_produce"):
-		instance.town_goods["grain"] = 5
+		instance.building_stock.clear()
+		instance.add_building_stock(Vector2i(0, 0), "grain", 5)
 		instance.market_food_stock = 0
 		instance.money = 0
 		if instance.sell_produce(2):
@@ -1116,19 +1127,20 @@ func _init():
 				failures.append("sell_produce did not grant money")
 		else:
 			failures.append("sell_produce failed")
-		instance.town_goods["grain"] = 0
+		instance.building_stock.clear()
+		instance.building_stock.clear()
 		instance.market_food_stock = 0
 	if instance.has_method("on_tavern_visited") and passerbys != null and passerbys.has_method("spawn_one") and grid != null:
 		var tcell := Vector2i(22, 8)
 		grid.place_building(tcell, "tavern")
-		instance.town_goods["grain"] = 5
-		instance.town_goods["ale"] = 0
-		instance.town_goods["food"] = 0
+		instance.building_stock.clear()
+		instance.building_stock.clear()
+		instance.add_building_stock(tcell, "grain", 5)
 		var tm_before: int = instance.money
 		var tp = passerbys.spawn_one()
 		if tp != null:
 			tp.wanted_type = "tavern"
-			tp.position = Vector2(tcell.x * 64 + 32, tcell.y * 64 + 32)
+			tp.position = Vector3(tcell.x * 64 + 32, 0.0, tcell.y * 64 + 32)
 			tp.grid = grid
 			tp._process(0.0)
 			tp._process(0.0)
@@ -1138,7 +1150,8 @@ func _init():
 			if instance.get_good_stock("grain") != 4:
 				failures.append("tavern farm bonus did not consume 1 grain")
 		grid.remove_building(tcell)
-		instance.town_goods["grain"] = 0
+		instance.building_stock.clear()
+		instance.building_stock.clear()
 
 	# Behavior: save slots and autosave.
 	if instance.has_method("save_game") and instance.has_method("load_game"):
@@ -1539,32 +1552,32 @@ func _init():
 			failures.append("counting house sprite not loaded")
 		if grid.get("tex_grass") == null:
 			failures.append("grass sprite not loaded")
-	var cam = instance.get_node_or_null("Camera2D")
+	var cam = instance.get_node_or_null("Camera3D")
 	if cam != null and cam.has_method("_unhandled_input"):
-		var rot_before: float = cam.rotation
+		var rot_before: float = cam.rotation.y
 		var key_q := InputEventKey.new()
 		key_q.keycode = KEY_Q
 		key_q.pressed = true
 		key_q.echo = false
 		cam._unhandled_input(key_q)
-		if absf(cam.rotation - (rot_before - PI / 4.0)) > 0.001:
+		if absf(cam.rotation.y - (rot_before - PI / 4.0)) > 0.001:
 			failures.append("camera did not rotate with KEY_Q")
 		var key_e := InputEventKey.new()
 		key_e.keycode = KEY_E
 		key_e.pressed = true
 		key_e.echo = false
 		cam._unhandled_input(key_e)
-		if absf(cam.rotation - rot_before) > 0.001:
+		if absf(cam.rotation.y - rot_before) > 0.001:
 			failures.append("camera did not rotate back with KEY_E")
 
 	# Behavior: omni-directional NPC movement (T-021) - 8 directions.
 	if passerbys != null and passerbys.has_method("spawn_one"):
 		var dp = passerbys.spawn_one()
 		if dp != null and dp.has_method("set_direction"):
-			dp.set_direction(Vector2(0, 1))
-			var y_before: float = dp.position.y
+			dp.set_direction(Vector3(0, 0, 1))
+			var z_before: float = dp.position.z
 			dp._process(1.0)
-			if dp.position.y == y_before:
+			if dp.position.z == z_before:
 				failures.append("passerby did not move in 8-direction mode")
 		var dp2 = passerbys.spawn_one()
 		if dp2 != null and dp2.has_method("get_direction_index"):
@@ -1573,8 +1586,8 @@ func _init():
 		# Spawner spawns passerbys on the main road, moving East by default.
 		var mp = passerbys.spawn_one()
 		if mp != null and mp.has_method("get_direction_index"):
-			if absf(mp.position.y - passerbys.road_y) > 0.001:
-				failures.append("passerby did not spawn on main road (y=%f)" % mp.position.y)
+			if absf(mp.position.z - passerbys.road_z) > 0.001:
+				failures.append("passerby did not spawn on main road (z=%f)" % mp.position.z)
 			if mp.position.x != -32.0:
 				failures.append("passerby did not spawn at road entry (x=%f)" % mp.position.x)
 			if mp.get_direction_index() != 2:
@@ -1670,7 +1683,7 @@ func _init():
 				grid.remove_building(c)
 		var saved_money: int = instance.money
 		var saved_level: int = instance.get_inn_level()
-		var saved_goods: Dictionary = instance.town_goods.duplicate()
+		var saved_building_stock: Dictionary = instance.building_stock.duplicate(true)
 		var saved_pop: int = instance.population
 		if instance.inn_level != 1:
 			failures.append("inn level default is not 1")
@@ -1712,8 +1725,10 @@ func _init():
 			elif instance.upgrade_inn():
 				failures.append("inn upgraded past max level")
 			# served visit at level 3: 10 base + 5 served bonus + 2 * 3 level bonus
-			instance.town_goods["ale"] = 5
-			instance.town_goods["food"] = 5
+			instance.building_stock.clear()
+			instance.building_stock.clear()
+			instance.add_building_stock(ucell, "ale", 5)
+			instance.add_building_stock(ucell, "food", 5)
 			instance.population = instance.get_resident_capacity()
 			var mv_before: int = instance.money
 			var hv_before: float = instance.happiness
@@ -1723,9 +1738,8 @@ func _init():
 			if not is_equal_approx(instance.happiness, min(hv_before + 2.25, 100.0)):
 				failures.append("fully served visit at level 3 did not add 2.25 happiness")
 			# unserved visit at level 3 gets base income only, no level bonus
-			instance.town_goods["ale"] = 0
-			instance.town_goods["food"] = 0
-			instance.town_goods["grain"] = 0
+			instance.building_stock.clear()
+			instance.building_stock.clear()
 			mv_before = instance.money
 			hv_before = instance.happiness
 			instance.on_passerby_visited()
@@ -1781,7 +1795,7 @@ func _init():
 			grid.place_building(c, saved_inns[c])
 		instance.inn_level = saved_level
 		instance.money = saved_money
-		instance.town_goods = saved_goods
+		instance.building_stock = saved_building_stock
 		instance.population = saved_pop
 
 	# Behavior: audio pass (T-032).
@@ -1859,14 +1873,15 @@ func _init():
 		var t057_money: int = instance.money
 		var t057_pop: int = instance.population
 		var t057_income: int = instance.total_income
-		var t057_goods: Dictionary = instance.town_goods.duplicate()
+		var t057_building_stock: Dictionary = instance.building_stock.duplicate(true)
 
 		# AC-1: each passerby wants one type; spawner cycles inn, tavern, market;
 		# a passerby pays only at the wanted type.
 		var f1: int = failures.size()
 		_t057_clear_passers(passerbys)
 		_t057_clear_grid(grid)
-		instance.town_goods = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		instance.building_stock.clear()
+		instance.building_stock.clear()
 		instance.population = 0
 		passerbys._wish_index = 0
 		var w1 = passerbys.spawn_one()
@@ -1886,14 +1901,14 @@ func _init():
 			failures.append("T-057 spawn_one('inn') returned null")
 		else:
 			var pm0: int = instance.money
-			pw.position = Vector2(10 * 64 + 32, 8 * 64 + 32)
+			pw.position = Vector3(10 * 64 + 32, 0.0, 8 * 64 + 32)
 			pw.grid = grid
 			pw._process(0.0)
 			if instance.money != pm0:
 				failures.append("T-057 passerby paid at a tavern when it wanted an inn")
 			if pw.is_queued_for_deletion():
 				failures.append("T-057 passerby left after entering a tavern when it wanted an inn")
-			pw.position = Vector2(6 * 64 + 32, 6 * 64 + 32)
+			pw.position = Vector3(6 * 64 + 32, 0.0, 6 * 64 + 32)
 			pw._process(0.0)
 			if instance.money <= pm0:
 				failures.append("T-057 passerby did not pay at the wanted inn")
@@ -2019,7 +2034,8 @@ func _init():
 		_t057_clear_grid(grid)
 		instance.money = 1000
 		instance.population = 0
-		instance.town_goods = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		instance.building_stock.clear()
+		instance.building_stock.clear()
 		grid.place_building(Vector2i(8, 6), "inn")
 		if ts != null:
 			ts.paused = false
@@ -2050,27 +2066,26 @@ func _init():
 		instance.money = t057_money
 		instance.population = t057_pop
 		instance.total_income = t057_income
-		instance.town_goods = t057_goods
+		instance.building_stock = t057_building_stock
 		if failures.size() == t057_fail_start and t057_markers.size() == 6:
 			t057_markers.append("T-057 AC-7 PASS")
 
 	# Behavior: camera rotation applies to the view (T-058).
-	if cam != null and cam.has_method("_unhandled_input"):
+	var cam2 = instance.get_node_or_null("Camera3D")
+	if cam2 != null and cam2.has_method("_unhandled_input"):
 		var f58: int = failures.size()
-		if bool(cam.get("ignore_rotation")):
-			failures.append("T-058 camera view ignores rotation (ignore_rotation is true)")
-		var rot58: float = cam.rotation
+		var rot58: float = cam2.rotation.y
 		var k58q := InputEventKey.new()
 		k58q.keycode = KEY_Q
 		k58q.pressed = true
-		cam._unhandled_input(k58q)
-		if absf(cam.rotation - (rot58 - PI / 4.0)) > 0.001:
+		cam2._unhandled_input(k58q)
+		if absf(cam2.rotation.y - (rot58 - PI / 4.0)) > 0.001:
 			failures.append("T-058 camera did not rotate with KEY_Q")
 		var k58e := InputEventKey.new()
 		k58e.keycode = KEY_E
 		k58e.pressed = true
-		cam._unhandled_input(k58e)
-		if absf(cam.rotation - rot58) > 0.001:
+		cam2._unhandled_input(k58e)
+		if absf(cam2.rotation.y - rot58) > 0.001:
 			failures.append("T-058 camera did not rotate back with KEY_E")
 		if failures.size() == f58:
 			t058_markers.append("T-058 AC-1 PASS")
@@ -2098,15 +2113,15 @@ func _init():
 			var x49: float = p49.position.x
 			p49._process(0.5)
 			var d49_1: float = p49.position.x - x49
-			p49.position = Vector2(x49, p49.position.y)
+			p49.position = Vector3(x49, 0.0, p49.position.z)
 			ts.speed = 2.0
 			p49._process(0.5)
 			var d49_2: float = p49.position.x - x49
-			p49.position = Vector2(x49, p49.position.y)
+			p49.position = Vector3(x49, 0.0, p49.position.z)
 			ts.speed = 4.0
 			p49._process(0.5)
 			var d49_4: float = p49.position.x - x49
-			p49.position = Vector2(x49, p49.position.y)
+			p49.position = Vector3(x49, 0.0, p49.position.z)
 			ts.paused = true
 			p49._process(0.5)
 			var d49_p: float = p49.position.x - x49
@@ -2167,11 +2182,11 @@ func _init():
 		else:
 			r49._process(0.5)
 			var rd1: float = r49.position.x - 100.0
-			r49.position = Vector2(100.0, 100.0)
+			r49.position = Vector3(100.0, 0.0, 100.0)
 			ts.speed = 2.0
 			r49._process(0.5)
 			var rd2: float = r49.position.x - 100.0
-			r49.position = Vector2(100.0, 100.0)
+			r49.position = Vector3(100.0, 0.0, 100.0)
 			ts.paused = true
 			r49._process(0.5)
 			var rdp: float = r49.position.x - 100.0
