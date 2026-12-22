@@ -59,6 +59,9 @@ const INCOME_FLOAT_DURATION := 0.9
 const INCOME_FLOAT_RISE := 36.0
 # T-047: warning markers above buildings with a stock shortage or other alert.
 var _warning_markers: Dictionary = {}
+var _warning_targets: Dictionary = {}
+var _warning_recompute_timer: float = 0.0
+var _last_warning_building_count: int = -1
 
 const HELP_LINES := [
 	"Help (F10 to close)",
@@ -588,37 +591,47 @@ func _world_to_screen(world_pos: Vector3) -> Vector2:
 		return Vector2(world_pos.x, world_pos.z)
 	return cam.unproject_position(world_pos)
 
-func _update_warning_markers() -> void:
+func _update_warning_markers(delta: float) -> void:
 	if _grid == null or not is_instance_valid(_grid) or _main == null:
 		return
 	if not ("buildings" in _grid):
 		return
-	var targets: Dictionary = {}
-	if _grid.has_method("get_unreachable_businesses"):
-		for b in _grid.get_unreachable_businesses():
-			targets[Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))] = str(b.get("problem", "cannot get visitors"))
-	var buildings: Dictionary = _grid.buildings
-	for cell in buildings:
-		var btype: String = str(buildings[cell])
-		var reason: String = ""
-		# Input empty warnings.
-		if btype == "brewery" and _main.get_building_stock(cell, "grain") <= 0:
-			reason = "low grain stock"
-		elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "ale") <= 0:
-			reason = "low ale stock"
-		elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "food") <= 0:
-			reason = "low food stock"
-		# Output full warnings.
-		if reason == "":
-			if btype == "farm" and _main.get_building_stock(cell, "grain") >= _main.GOOD_STOCK_CAP:
-				reason = "grain storage full"
-			elif btype == "brewery" and _main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP:
-				reason = "ale storage full"
-			elif (btype == "inn" or btype == "tavern") and (_main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP or _main.get_building_stock(cell, "food") >= _main.GOOD_STOCK_CAP):
-				reason = "storage full"
-		if reason != "":
-			targets[cell] = reason
-	# ensure markers exist and update positions
+	var building_count: int = _grid.buildings.size()
+	var force: bool = (delta == 0.0
+		or _warning_targets.is_empty()
+		or building_count != _last_warning_building_count)
+	_warning_recompute_timer += delta
+	if force or _warning_recompute_timer >= 0.25:
+		_warning_recompute_timer = 0.0
+		_last_warning_building_count = building_count
+		var targets: Dictionary = {}
+		if _grid.has_method("get_unreachable_businesses"):
+			for b in _grid.get_unreachable_businesses():
+				var key := Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))
+				targets[key] = str(b.get("problem", "cannot get visitors"))
+		var buildings: Dictionary = _grid.buildings
+		for cell in buildings:
+			var btype: String = str(buildings[cell])
+			var reason: String = ""
+			if btype == "brewery" and _main.get_building_stock(cell, "grain") <= 0:
+				reason = "low grain stock"
+			elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "ale") <= 0:
+				reason = "low ale stock"
+			elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "food") <= 0:
+				reason = "low food stock"
+			if reason == "":
+				if btype == "farm" and _main.get_building_stock(cell, "grain") >= _main.GOOD_STOCK_CAP:
+					reason = "grain storage full"
+				elif btype == "brewery" and _main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP:
+					reason = "ale storage full"
+				elif (btype == "inn" or btype == "tavern") and (
+					_main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP
+					or _main.get_building_stock(cell, "food") >= _main.GOOD_STOCK_CAP):
+					reason = "storage full"
+			if reason != "":
+				targets[cell] = reason
+		_warning_targets = targets
+	var targets: Dictionary = _warning_targets
 	for cell in targets:
 		if not _warning_markers.has(cell):
 			var lbl := Label.new()
@@ -639,7 +652,6 @@ func _update_warning_markers() -> void:
 		lbl.set_meta("reason", str(targets[cell]))
 		var world_pos := Vector3((cell.x + 0.5) * 64.0, 0.0, (cell.y + 0.5) * 64.0)
 		lbl.position = _world_to_screen(world_pos) + Vector2(-16.0, -48.0)
-	# remove markers no longer needed
 	var to_remove: Array = []
 	for cell in _warning_markers:
 		if not targets.has(cell):
@@ -792,7 +804,7 @@ func _process(_delta: float) -> void:
 			_set_text(lbl_alerts, "Alerts: none")
 		else:
 			_set_text(lbl_alerts, "Alerts: " + ", ".join(alerts))
-	_update_warning_markers()
+	_update_warning_markers(_delta)
 	if budget_open and lbl_budget_income != null:
 		var budget: Dictionary = {"income": 0, "expenses": 0, "net": 0}
 		if _main.has_method("get_budget"):
