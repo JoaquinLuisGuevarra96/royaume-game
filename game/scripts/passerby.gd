@@ -49,6 +49,8 @@ func _ready() -> void:
 		var tw := float(tex.get_width())
 		if tw > 0.0:
 			_sprite.pixel_size = 32.0 / tw
+			# Lift the sprite so the feet touch the ground (node origin), not the centre.
+			_sprite.position = Vector3(0.0, float(tex.get_height()) * _sprite.pixel_size * 0.5, 0.0)
 	add_child(_sprite)
 
 func set_direction(dir: Vector3) -> void:
