@@ -65,6 +65,7 @@ func _build_ground() -> void:
 	plane.size = Vector2(GRID_W * CELL_SIZE, GRID_H * CELL_SIZE)
 	_ground.mesh = plane
 	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if tex_grass != null:
 		mat.albedo_texture = tex_grass
 		mat.uv1_scale = Vector3(GRID_W, GRID_H, 1)
@@ -86,6 +87,7 @@ func _place_flat_tile(cell: Vector2i, color: Color, tex: Texture2D = null) -> vo
 	q.size = Vector2(CELL_SIZE, CELL_SIZE)
 	mi.mesh = q
 	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if tex != null:
 		mat.albedo_texture = tex
 	else:
@@ -273,12 +275,14 @@ func place_building_node(cell: Vector2i, btype: String) -> void:
 	var smat := StandardMaterial3D.new()
 	smat.albedo_color = Color(0.0, 0.0, 0.0, 0.25)
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sh.material_override = smat
 	sh.position = Vector3(0.0, 0.02, CELL_SIZE * 0.5 - 5.0)
 	sh.rotation_degrees = Vector3(-90, 0, 0)
 	root.add_child(sh)
 	var sp := Sprite3D.new()
 	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.shaded = false
 	var tex: Texture2D = _tex_for(btype)
 	if tex != null:
 		sp.texture = tex
@@ -291,6 +295,7 @@ func place_building_node(cell: Vector2i, btype: String) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = qm
 		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.albedo_color = _color_for(btype)
 		mi.material_override = m
 		mi.position = Vector3(0.0, CELL_SIZE * 0.5, 0.0)
