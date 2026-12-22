@@ -2457,6 +2457,25 @@ func _init():
 	if instance.has_method("set_weather"):
 		instance.set_weather(saved_weather61)
 
+	# Behavior: 3D materials and sprites are unshaded so the world shows without lights (T-070).
+	if grid != null and grid.has_method("place_building"):
+		var g3d_ground = grid.get("_ground")
+		if g3d_ground != null and g3d_ground.material_override is StandardMaterial3D:
+			if g3d_ground.material_override.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+				failures.append("3D ground material is not unshaded")
+		var ucell := Vector2i(23, 7)
+		grid.remove_building(ucell)
+		if grid.place_building(ucell, "inn"):
+			var unodes = grid.get("_building_nodes")
+			var ufound := false
+			if unodes is Dictionary and unodes.has(ucell):
+				for c in unodes[ucell].get_children():
+					if c is Sprite3D and not c.shaded:
+						ufound = true
+			if not ufound:
+				failures.append("3D building sprite is not unshaded")
+			grid.remove_building(ucell)
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return

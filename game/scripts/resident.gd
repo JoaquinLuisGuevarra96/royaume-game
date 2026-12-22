@@ -29,6 +29,7 @@ func _ready() -> void:
 		tex = load("res://assets/sprites/passerby.png")
 	_sprite = Sprite3D.new()
 	_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_sprite.shaded = false
 	_sprite.texture = tex
 	if tex != null:
 		var tw := float(tex.get_width())
