@@ -2499,36 +2499,47 @@ func _init():
 			aug3e.keycode = KEY_E
 			aug3e.pressed = true
 			cam3._unhandled_input(aug3e)
-		# Curve-like zoom: each wheel notch multiplies the view size by the same ratio.
+		# Zoom is an eased animation: a wheel notch sets a zoom target,
+		# then the view eases to it (ease-out cubic) instead of jumping.
 		var size_before: float = cam3.size
+		var pivot_before_z: Vector3 = cam3.get("_pivot")
 		var wheel := InputEventMouseButton.new()
 		wheel.button_index = MOUSE_BUTTON_WHEEL_UP
 		wheel.pressed = true
 		cam3._unhandled_input(wheel)
-		var size_z1: float = cam3.size
+		var target_z1: float = cam3.get("_zoom_target")
+		if target_z1 >= size_before:
+			failures.append("camera wheel up did not set a zoom-in target")
+		if absf(cam3.size - size_before) > 0.0001:
+			failures.append("camera zoom jumped instead of easing")
 		cam3._unhandled_input(wheel)
-		var size_z2: float = cam3.size
-		if size_z1 >= size_before:
-			failures.append("camera wheel up did not zoom in")
-		elif absf((size_z2 / size_z1) - (size_z1 / size_before)) > 0.0001:
-			failures.append("camera zoom is not curve-like (ratios %f, %f)" % [size_z1 / size_before, size_z2 / size_z1])
-		# DST-style zoom: the pitch follows the zoom distance on a curve.
-		var pos_before_z: Vector3 = cam3.position
-		var pitch_before_z: float = cam3._pitch_for_size(cam3.size)
-		cam3._unhandled_input(wheel)
-		if cam3._pitch_for_size(cam3.size) >= pitch_before_z:
-			failures.append("camera pitch did not get flatter when zooming in")
-		if cam3.position.y >= pos_before_z.y:
-			failures.append("camera did not get lower when zooming in")
-		if absf(cam3.position.distance_to(pivot3) - pos_before_z.distance_to(pivot3)) > 0.01:
-			failures.append("camera zoom changed the distance to the pivot")
-		if absf(rad_to_deg(cam3._pitch_for_size(200.0)) - 30.0) > 0.01:
-			failures.append("camera pitch at full zoom-in is not the minimum pitch")
-		if absf(rad_to_deg(cam3._pitch_for_size(1200.0)) - 60.0) > 0.01:
-			failures.append("camera pitch at full zoom-out is not the maximum pitch")
-		if rad_to_deg(cam3._pitch_for_size(700.0)) >= 44.5:
-			failures.append("camera pitch curve is linear (mid pitch %f)" % rad_to_deg(cam3._pitch_for_size(700.0)))
+		var target_z2: float = cam3.get("_zoom_target")
+		if absf((target_z2 / target_z1) - (target_z1 / size_before)) > 0.0001:
+			failures.append("camera zoom steps are not curve-like (ratios %f, %f)" % [target_z1 / size_before, target_z2 / target_z1])
+		# Half of the zoom time: ease-out is past the linear midpoint.
+		cam3._process(0.11)
+		if cam3.size >= size_before or cam3.size <= target_z2:
+			failures.append("camera zoom did not move partway to its target")
+		elif cam3.size > (size_before + target_z2) * 0.5:
+			failures.append("camera zoom is not ease-out (size %f)" % cam3.size)
+		var focus_target_z: Vector3 = cam3.get("_focus_target")
+		var pivot_mid_z: Vector3 = cam3.get("_pivot")
+		if pivot_before_z.distance_to(focus_target_z) > 10.0:
+			if pivot_mid_z.distance_to(pivot_before_z) < 0.01:
+				failures.append("camera focus did not move toward the cursor")
+			if pivot_mid_z.distance_to(focus_target_z) < 0.01:
+				failures.append("camera focus jumped to the cursor instead of easing")
+		cam3._process(0.5)
+		if absf(cam3.size - target_z2) > 0.001:
+			failures.append("camera zoom did not reach its target")
+		if pivot_before_z.distance_to(focus_target_z) > 10.0 and cam3.get("_pivot").distance_to(focus_target_z) > 0.01:
+			failures.append("camera focus did not settle on the cursor point")
+		# Reset the camera for the next checks.
+		cam3.set("_zooming", false)
+		cam3.set("_zoom_target", size_before)
+		cam3.set("_zoom_start", size_before)
 		cam3.size = size_before
+		cam3.set("_pivot", pivot_before_z)
 		cam3._apply_rotation()
 	# Actor sprites: the feet sit on the ground, so the sprite is lifted by half its height.
 	if passerbys != null and passerbys.has_method("spawn_one"):
