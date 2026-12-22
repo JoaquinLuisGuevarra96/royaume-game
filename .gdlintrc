@@ -1,3 +1,4 @@
 # gdtoolkit config for Royaume
-# Disable the most noisy rule for now; revisit after a refactor.
-class-definitions-order: false
+# Disable the most noisy rule for now; revisit after the god-object split.
+disable:
+  - class-definitions-order
