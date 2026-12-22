@@ -24,6 +24,7 @@ var help_panel: PanelContainer
 var help_open: bool = false
 var lbl_help: Label
 var lbl_alerts: Label
+var lbl_stock: Label
 var build_menu: PanelContainer
 var lbl_hint: Label
 var lbl_sound: Label
@@ -56,6 +57,8 @@ var _money_flash_color: Color = Color.WHITE
 # T-047: floating income text at a building.
 const INCOME_FLOAT_DURATION := 0.9
 const INCOME_FLOAT_RISE := 36.0
+# T-047: warning markers above buildings with a stock shortage or other alert.
+var _warning_markers: Dictionary = {}
 
 const HELP_LINES := [
 	"Help (F10 to close)",
@@ -110,6 +113,14 @@ func _ready() -> void:
 	for l in [lbl_money, lbl_date, lbl_speed, lbl_pop, lbl_happy]:
 		top_bar.add_child(l)
 	add_child(lbl_goal)
+
+	# T-047: stock display for each good (below the top bar, right of the sidebar).
+	lbl_stock = _make_label("Stock: ale 0, food 0, grain 0")
+	lbl_stock.offset_top = 32.0
+	lbl_stock.offset_bottom = 52.0
+	lbl_stock.offset_left = 220.0
+	lbl_stock.offset_right = 432.0
+	add_child(lbl_stock)
 
 	# Budget view: toggled with B (D-008).
 	budget_panel = PanelContainer.new()
@@ -458,17 +469,17 @@ func get_hover_info(cell: Vector2i) -> String:
 			var rooms: int = _main.get_inn_rooms() if _main.has_method("get_inn_rooms") else 0
 			var occ: int = _main.get_inn_occupied() if _main.has_method("get_inn_occupied") else 0
 			var appeal: float = _main.get_inn_appeal() if _main.has_method("get_inn_appeal") else 1.0
-			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f" % [cell.x, cell.y, lvl, occ, rooms, appeal]
+			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f (stock: ale %d, food %d)" % [cell.x, cell.y, lvl, occ, rooms, appeal, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
 		"tavern":
 			var ti: int = int(_main.get_tavern_income()) if _main.has_method("get_tavern_income") else 0
-			return "Tavern (%d,%d) - sells ale; a visit pays %d" % [cell.x, cell.y, ti]
+			return "Tavern (%d,%d) - sells ale; a visit pays %d (stock: ale %d, food %d)" % [cell.x, cell.y, ti, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
 		"market":
 			var mi: int = int(_main.get_market_income()) if _main.has_method("get_market_income") else 0
 			return "Market (%d,%d) - sells goods; a visit pays %d" % [cell.x, cell.y, mi]
 		"housing":
 			return "Housing (%d,%d) - homes for residents" % [cell.x, cell.y]
 		"farm":
-			return "Farm (%d,%d) - grows grain" % [cell.x, cell.y]
+			return "Farm (%d,%d) - grows grain (stock: grain %d)" % [cell.x, cell.y, _main.get_building_stock(cell, "grain")]
 		"counting_house":
 			return "Counting House (%d,%d) - collects taxes" % [cell.x, cell.y]
 		"courthouse":
@@ -476,7 +487,7 @@ func get_hover_info(cell: Vector2i) -> String:
 		"town_hall":
 			return "Town Hall (%d,%d) - town center" % [cell.x, cell.y]
 		"brewery":
-			return "Brewery (%d,%d) - turns grain into ale" % [cell.x, cell.y]
+			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)" % [cell.x, cell.y, _main.get_building_stock(cell, "grain"), _main.get_building_stock(cell, "ale")]
 	return "%s (%d,%d)" % [btype.capitalize(), cell.x, cell.y]
 
 func get_alert_text() -> String:
@@ -574,6 +585,77 @@ func show_income_at(cell: Vector2i, amount: int) -> void:
 	tween.parallel().tween_property(lbl, "modulate:a", 0.0, INCOME_FLOAT_DURATION)
 	tween.finished.connect(lbl.queue_free)
 
+func _world_to_screen(world_pos: Vector2) -> Vector2:
+	var cam = _main.get_viewport().get_camera_2d()
+	if cam == null:
+		return world_pos
+	var viewport_size: Vector2 = _main.get_viewport().get_visible_rect().size
+	var relative: Vector2 = world_pos - cam.global_position
+	relative = relative.rotated(-cam.rotation) * cam.zoom.x
+	return relative + viewport_size * 0.5
+
+func _update_warning_markers() -> void:
+	if _grid == null or not is_instance_valid(_grid) or _main == null:
+		return
+	if not ("buildings" in _grid):
+		return
+	var targets: Dictionary = {}
+	if _grid.has_method("get_unreachable_businesses"):
+		for b in _grid.get_unreachable_businesses():
+			targets[Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))] = str(b.get("problem", "cannot get visitors"))
+	var buildings: Dictionary = _grid.buildings
+	for cell in buildings:
+		var btype: String = str(buildings[cell])
+		var reason: String = ""
+		# Input empty warnings.
+		if btype == "brewery" and _main.get_building_stock(cell, "grain") <= 0:
+			reason = "low grain stock"
+		elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "ale") <= 0:
+			reason = "low ale stock"
+		elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "food") <= 0:
+			reason = "low food stock"
+		# Output full warnings.
+		if reason == "":
+			if btype == "farm" and _main.get_building_stock(cell, "grain") >= _main.GOOD_STOCK_CAP:
+				reason = "grain storage full"
+			elif btype == "brewery" and _main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP:
+				reason = "ale storage full"
+			elif (btype == "inn" or btype == "tavern") and (_main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP or _main.get_building_stock(cell, "food") >= _main.GOOD_STOCK_CAP):
+				reason = "storage full"
+		if reason != "":
+			targets[cell] = reason
+	# ensure markers exist and update positions
+	for cell in targets:
+		if not _warning_markers.has(cell):
+			var lbl := Label.new()
+			lbl.text = "!"
+			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			var ls := LabelSettings.new()
+			ls.font_size = 28
+			ls.font_color = Color(1.0, 0.15, 0.15, 1.0)
+			ls.outline_size = 6
+			ls.outline_color = Color(0.0, 0.0, 0.0, 1.0)
+			lbl.label_settings = ls
+			lbl.custom_minimum_size = Vector2(32, 32)
+			lbl.z_index = 200
+			add_child(lbl)
+			_warning_markers[cell] = lbl
+		var lbl: Label = _warning_markers[cell]
+		lbl.set_meta("reason", str(targets[cell]))
+		var world_pos := Vector2((cell.x + 0.5) * 64.0, (cell.y + 0.5) * 64.0)
+		lbl.position = _world_to_screen(world_pos) + Vector2(-16.0, -48.0)
+	# remove markers no longer needed
+	var to_remove: Array = []
+	for cell in _warning_markers:
+		if not targets.has(cell):
+			to_remove.append(cell)
+	for cell in to_remove:
+		var lbl: Label = _warning_markers[cell]
+		if is_instance_valid(lbl):
+			lbl.queue_free()
+		_warning_markers.erase(cell)
+
 func _process(_delta: float) -> void:
 	if _main == null:
 		_main = get_parent()
@@ -615,6 +697,10 @@ func _process(_delta: float) -> void:
 	if lbl_hover != null and _grid != null and _main != null:
 		var hover_cell: Vector2i = _grid.world_to_cell(_main.get_global_mouse_position())
 		var hover_text: String = get_hover_info(hover_cell)
+		if _warning_markers.has(hover_cell):
+			var m: Label = _warning_markers[hover_cell]
+			if is_instance_valid(m) and m.has_meta("reason"):
+				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
 		lbl_hover.visible = hover_text != "" and not budget_open
 	# Tutorial hint: guided objectives (Phase 12, T-028).
@@ -690,10 +776,16 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_dash_pop, "Population: %d" % _main.population)
 		if lbl_dash_spawn != null and _main.has_method("get_spawn_interval"):
 			_set_text(lbl_dash_spawn, "Spawn: %.1fs (%s, %s)" % [_main.get_spawn_interval(), _main.get_weather(), ("day" if (_main.time_sys != null and _main.time_sys.hour >= 6.0 and _main.time_sys.hour < 18.0) else "night")])
+	if lbl_stock != null and _main != null:
+		_set_text(lbl_stock, "Stock: ale %d, food %d, grain %d" % [_main.get_good_stock("ale"), _main.get_good_stock("food"), _main.get_good_stock("grain")])
 	if lbl_alerts != null and _main != null:
 		var alerts: Array = []
+		if _main.get_good_stock("ale") <= 0:
+			alerts.append("Low ale")
 		if _main.get_good_stock("food") + _main.get_good_stock("grain") <= 0:
 			alerts.append("Low food")
+		if _main.get_good_stock("grain") <= 0:
+			alerts.append("Low grain")
 		if _main.money < 20:
 			alerts.append("Low money")
 		if _main.happiness < 40.0 or (_main.has_method("get_unemployed_count") and _main.get_unemployed_count() > 0):
@@ -706,6 +798,7 @@ func _process(_delta: float) -> void:
 			_set_text(lbl_alerts, "Alerts: none")
 		else:
 			_set_text(lbl_alerts, "Alerts: " + ", ".join(alerts))
+	_update_warning_markers()
 	if budget_open and lbl_budget_income != null:
 		var budget: Dictionary = {"income": 0, "expenses": 0, "net": 0}
 		if _main.has_method("get_budget"):

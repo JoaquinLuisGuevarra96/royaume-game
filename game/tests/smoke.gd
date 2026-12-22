@@ -375,15 +375,18 @@ func _init():
 			failures.append("unhappy alert missing")
 		# resolved state clears alerts
 		instance.town_goods["food"] = 5
+		instance.town_goods["ale"] = 5
+		instance.town_goods["grain"] = 5
 		instance.money = 100
 		instance.happiness = 80.0
-		instance.town_goods["ale"] = 0
 		await process_frame
 		var atext2: String = ui_node.get_alert_text()
 		if not atext2.contains("none"):
 			failures.append("alerts did not clear (got: %s)" % atext2)
 		# restore defaults so later checks are unaffected
 		instance.town_goods["food"] = 0
+		instance.town_goods["ale"] = 0
+		instance.town_goods["grain"] = 0
 
 	# Behavior: time advances (direct _process, deterministic).
 	if ts != null:
@@ -933,6 +936,7 @@ func _init():
 			instance.population = 0
 			instance.consumption_timer = 0.0
 			instance.town_goods["grain"] = 3
+			instance.add_building_stock(bcell, "grain", 3)
 			instance.town_goods["ale"] = 0
 			instance.money = 100
 			instance.business_timers.clear()
@@ -952,6 +956,9 @@ func _init():
 			if instance.total_expenses != bexp_before + instance.BREWERY_UPKEEP:
 				failures.append("brewery upkeep not booked as an expense")
 			# No grain: no ale, no upkeep.
+			instance.town_goods["grain"] = 0
+			for _c in instance.building_stock.keys():
+				instance.building_stock[_c]["grain"] = 0
 			var ale_before: int = instance.get_good_stock("ale")
 			var money_before_b: int = instance.money
 			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
@@ -962,7 +969,9 @@ func _init():
 				failures.append("brewery paid upkeep without grain")
 			# Output cap blocks production and keeps the grain.
 			instance.town_goods["grain"] = 3
+			instance.add_building_stock(bcell, "grain", 3)
 			instance.town_goods["ale"] = instance.GOOD_STOCK_CAP
+			instance.add_building_stock(bcell, "ale", instance.GOOD_STOCK_CAP)
 			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
 			instance._process(2.0)
 			if instance.get_good_stock("grain") != 3:
@@ -971,6 +980,7 @@ func _init():
 				failures.append("ale stock above the cap")
 			# Pause stops the business tick.
 			instance.town_goods["grain"] = 3
+			instance.add_building_stock(bcell, "grain", 3)
 			instance.town_goods["ale"] = 0
 			instance.business_timers[bcell] = instance.BREWERY_INTERVAL - 1.0
 			if time_sys_b != null:
@@ -982,7 +992,9 @@ func _init():
 				time_sys_b.set_paused(false)
 			# Save/load town goods and business timers.
 			instance.town_goods["grain"] = 7
+			instance.add_building_stock(bcell, "grain", 7)
 			instance.town_goods["ale"] = 2
+			instance.add_building_stock(bcell, "ale", 2)
 			instance.business_timers[bcell] = 12.5
 			if instance.save_game():
 				instance.town_goods["grain"] = 0
