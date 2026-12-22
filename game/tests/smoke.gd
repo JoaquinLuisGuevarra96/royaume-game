@@ -2476,6 +2476,54 @@ func _init():
 				failures.append("3D building sprite is not unshaded")
 			grid.remove_building(ucell)
 
+	# Behavior: camera orbits the pivot, zoom is curve-like, actors stand on their feet (T-070 polish).
+	var cam3 = instance.get_node_or_null("Camera3D")
+	if cam3 != null and cam3.has_method("_unhandled_input"):
+		var pivot3 = cam3.get("_pivot")
+		if not (pivot3 is Vector3):
+			failures.append("camera pivot missing")
+		else:
+			var orbit_radius: float = cam3.position.distance_to(pivot3)
+			var pos_before: Vector3 = cam3.position
+			var aug3q := InputEventKey.new()
+			aug3q.keycode = KEY_Q
+			aug3q.pressed = true
+			cam3._unhandled_input(aug3q)
+			if cam3.position.distance_to(pos_before) < 1.0:
+				failures.append("camera rotation did not move the camera around the pivot")
+			if absf(cam3.position.distance_to(pivot3) - orbit_radius) > 0.01:
+				failures.append("camera rotation changed the distance to the pivot")
+			if cam3.get("_pivot") != pivot3:
+				failures.append("camera rotation moved the pivot")
+			var aug3e := InputEventKey.new()
+			aug3e.keycode = KEY_E
+			aug3e.pressed = true
+			cam3._unhandled_input(aug3e)
+		# Curve-like zoom: each wheel notch multiplies the view size by the same ratio.
+		var size_before: float = cam3.size
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+		wheel.pressed = true
+		cam3._unhandled_input(wheel)
+		var size_z1: float = cam3.size
+		cam3._unhandled_input(wheel)
+		var size_z2: float = cam3.size
+		if size_z1 >= size_before:
+			failures.append("camera wheel up did not zoom in")
+		elif absf((size_z2 / size_z1) - (size_z1 / size_before)) > 0.0001:
+			failures.append("camera zoom is not curve-like (ratios %f, %f)" % [size_z1 / size_before, size_z2 / size_z1])
+		cam3.size = size_before
+	# Actor sprites: the feet sit on the ground, so the sprite is lifted by half its height.
+	if passerbys != null and passerbys.has_method("spawn_one"):
+		var fp3 = passerbys.spawn_one()
+		if fp3 != null:
+			var fsp3 = fp3.get("_sprite")
+			if fsp3 is Sprite3D and fsp3.texture != null:
+				var fh3: float = float(fsp3.texture.get_height()) * fsp3.pixel_size
+				if absf(fsp3.position.y - fh3 * 0.5) > 0.01:
+					failures.append("passerby sprite feet are not on the ground (y=%f, want %f)" % [fsp3.position.y, fh3 * 0.5])
+			fp3.queue_free()
+
 	if failures.size() > 0:
 		_fail(", ".join(failures))
 		return
