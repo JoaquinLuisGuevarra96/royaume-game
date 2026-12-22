@@ -2512,7 +2512,24 @@ func _init():
 			failures.append("camera wheel up did not zoom in")
 		elif absf((size_z2 / size_z1) - (size_z1 / size_before)) > 0.0001:
 			failures.append("camera zoom is not curve-like (ratios %f, %f)" % [size_z1 / size_before, size_z2 / size_z1])
+		# DST-style zoom: the pitch follows the zoom distance on a curve.
+		var pos_before_z: Vector3 = cam3.position
+		var pitch_before_z: float = cam3._pitch_for_size(cam3.size)
+		cam3._unhandled_input(wheel)
+		if cam3._pitch_for_size(cam3.size) >= pitch_before_z:
+			failures.append("camera pitch did not get flatter when zooming in")
+		if cam3.position.y >= pos_before_z.y:
+			failures.append("camera did not get lower when zooming in")
+		if absf(cam3.position.distance_to(pivot3) - pos_before_z.distance_to(pivot3)) > 0.01:
+			failures.append("camera zoom changed the distance to the pivot")
+		if absf(rad_to_deg(cam3._pitch_for_size(200.0)) - 30.0) > 0.01:
+			failures.append("camera pitch at full zoom-in is not the minimum pitch")
+		if absf(rad_to_deg(cam3._pitch_for_size(1200.0)) - 60.0) > 0.01:
+			failures.append("camera pitch at full zoom-out is not the maximum pitch")
+		if rad_to_deg(cam3._pitch_for_size(700.0)) >= 44.5:
+			failures.append("camera pitch curve is linear (mid pitch %f)" % rad_to_deg(cam3._pitch_for_size(700.0)))
 		cam3.size = size_before
+		cam3._apply_rotation()
 	# Actor sprites: the feet sit on the ground, so the sprite is lifted by half its height.
 	if passerbys != null and passerbys.has_method("spawn_one"):
 		var fp3 = passerbys.spawn_one()
