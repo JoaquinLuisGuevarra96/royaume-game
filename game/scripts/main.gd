@@ -231,6 +231,18 @@ func _ready() -> void:
 	if audio_enabled:
 		music_player.play()
 
+func _exit_tree() -> void:
+	if music_player != null and is_instance_valid(music_player):
+		remove_child(music_player)
+		music_player.stream = null
+		music_player.free()
+		music_player = null
+	if audio_player != null and is_instance_valid(audio_player):
+		remove_child(audio_player)
+		audio_player.stream = null
+		audio_player.free()
+		audio_player = null
+
 func _get_grid() -> Node:
 	if grid == null:
 		grid = get_node_or_null("GridMap")
