@@ -26,6 +26,9 @@ var buildings: Dictionary = {}  # Vector2i -> String
 var _ground: MeshInstance3D
 var _placed_nodes: Dictionary = {}  # Vector2i -> MeshInstance3D
 var _building_nodes: Dictionary = {}  # Vector2i -> Node3D
+# T-077: placement hologram preview.
+var hologram: Node3D = null
+var _hologram_sprite: Sprite3D = null
 
 func _ready() -> void:
 	_load_textures()
@@ -313,3 +316,39 @@ func place_building_node(cell: Vector2i, btype: String) -> void:
 	root.add_child(sp)
 	add_child(root)
 	_building_nodes[cell] = root
+
+# T-077: placement hologram preview.
+func show_hologram(btype: String, cell: Vector2i, valid: bool) -> void:
+	if hologram == null:
+		hologram = Node3D.new()
+		hologram.name = "Hologram"
+		_hologram_sprite = Sprite3D.new()
+		_hologram_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_hologram_sprite.shaded = false
+		_hologram_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		var tex: Texture2D = _tex_for(btype)
+		if tex != null:
+			_hologram_sprite.texture = tex
+			var tw := float(tex.get_width())
+			if tw > 0.0:
+				_hologram_sprite.pixel_size = CELL_SIZE / tw
+		_hologram_sprite.position = Vector3(0.0, CELL_SIZE * 0.5, 0.0)
+		hologram.add_child(_hologram_sprite)
+		add_child(hologram)
+	# update texture if type changed
+	var tex2: Texture2D = _tex_for(btype)
+	if tex2 != null and _hologram_sprite.texture != tex2:
+		_hologram_sprite.texture = tex2
+		var tw2 := float(tex2.get_width())
+		if tw2 > 0.0:
+			_hologram_sprite.pixel_size = CELL_SIZE / tw2
+	hologram.position = Vector3(cell.x * CELL_SIZE + CELL_SIZE * 0.5, 0.0, cell.y * CELL_SIZE + CELL_SIZE * 0.5)
+	if valid:
+		_hologram_sprite.modulate = Color(0.2, 1.0, 0.2, 0.6)
+	else:
+		_hologram_sprite.modulate = Color(1.0, 0.2, 0.2, 0.6)
+	hologram.visible = true
+
+func hide_hologram() -> void:
+	if hologram != null:
+		hologram.visible = false
