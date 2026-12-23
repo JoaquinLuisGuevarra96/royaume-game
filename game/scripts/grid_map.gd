@@ -283,6 +283,7 @@ func place_building_node(cell: Vector2i, btype: String) -> void:
 	var sp := Sprite3D.new()
 	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sp.shaded = false
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	var tex: Texture2D = _tex_for(btype)
 	if tex != null:
 		sp.texture = tex

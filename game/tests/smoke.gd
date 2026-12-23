@@ -3139,6 +3139,46 @@ func _init():
 		_fail(", ".join(failures))
 		return
 
+	# T-080: passerby and building sprites use alpha cut for correct depth sorting.
+	var t080_ok: bool = true
+	if passerbys != null and passerbys.has_method("spawn_one"):
+		var p80 = passerbys.spawn_one()
+		if p80 != null and p80.get("_sprite") != null:
+			var sp80 = p80.get("_sprite")
+			if sp80.get("alpha_cut") != 1:  # ALPHA_CUT_DISCARD == 1
+				t080_ok = false
+				failures.append("T-080: passerby sprite alpha_cut not DISCARD")
+			p80.queue_free()
+		else:
+			t080_ok = false
+			failures.append("T-080: could not spawn passerby or sprite")
+	else:
+		t080_ok = false
+		failures.append("T-080: passerby spawner missing")
+	# Check a building sprite alpha cut.
+	if grid != null and grid.has_method("place_building"):
+		var b80_cell := Vector2i(10, 7)
+		if grid.place_building(b80_cell, "inn"):
+			var bnode = grid.get("_building_nodes")
+			if bnode != null and bnode.has(b80_cell):
+				var root80 = bnode[b80_cell]
+				var found_sprite: bool = false
+				for child in root80.get_children():
+					if child is Sprite3D:
+						found_sprite = true
+						if child.get("alpha_cut") != 1:
+							t080_ok = false
+							failures.append("T-080: building sprite alpha_cut not DISCARD")
+				if not found_sprite:
+					t080_ok = false
+					failures.append("T-080: no Sprite3D in building node")
+			grid.remove_building(b80_cell)
+		else:
+			t080_ok = false
+			failures.append("T-080: could not place building for check")
+	if t080_ok:
+		print("T-080 AC-1 PASS")
+
 	for m in t057_markers:
 		print(m)
 	for m in t058_markers:
