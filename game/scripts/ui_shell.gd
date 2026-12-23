@@ -23,6 +23,11 @@ var lbl_hover: Label
 var help_panel: PanelContainer
 var help_open: bool = false
 var lbl_help: Label
+# T-048: save and load panel with 3 slots and a preview of each slot.
+var save_panel: PanelContainer
+var save_open: bool = false
+var save_slot_labels: Array = []
+var lbl_save_error: Label
 var lbl_alerts: Label
 var lbl_stock: Label
 var build_menu: PanelContainer
@@ -71,6 +76,7 @@ const HELP_LINES := [
 	"More keys: Town Hall and Brewery are in the Buildings menu",
 	"Actions: O restock inn, S sell produce, U curfew, B budget, T tech, K sound",
 	"Cancel build: Esc",
+	"Save or load: F5",
 	"Help: F10",
 	"Dashboard: F2 (sound, trade and court status)",
 	"Developer tools: F1 debug, F2 dashboard, F3 god mode, F4 grant money in god mode",
@@ -357,6 +363,48 @@ func _ready() -> void:
 	lbl_help = _make_label("")
 	help_box.add_child(lbl_help)
 
+	# T-048: save and load panel, toggled with F5.
+	save_panel = PanelContainer.new()
+	save_panel.name = "SaveLoadPanel"
+	save_panel.offset_left = 224.0
+	save_panel.offset_top = 40.0
+	save_panel.offset_right = 820.0
+	save_panel.offset_bottom = 280.0
+	save_panel.visible = false
+	add_child(save_panel)
+	var save_box := VBoxContainer.new()
+	save_panel.add_child(save_box)
+	save_box.add_child(_make_label("Save and Load (F5 to close)"))
+	var slot_count48: int = 3
+	if _main != null and _main.has_method("get_save_slot_count"):
+		slot_count48 = int(_main.get_save_slot_count())
+	for si in range(slot_count48):
+		var slot_i: int = si
+		var save_row := HBoxContainer.new()
+		save_box.add_child(save_row)
+		var slot_lbl := _make_label("Slot %d: Empty" % (slot_i + 1))
+		slot_lbl.name = "SaveSlot%d" % (slot_i + 1)
+		slot_lbl.custom_minimum_size = Vector2(360, 0)
+		save_row.add_child(slot_lbl)
+		save_slot_labels.append(slot_lbl)
+		var btn_save_slot := Button.new()
+		btn_save_slot.name = "SaveSlot%dButton" % (slot_i + 1)
+		btn_save_slot.text = "Save"
+		btn_save_slot.pressed.connect(func():
+			save_to_slot(slot_i)
+		)
+		save_row.add_child(btn_save_slot)
+		var btn_load_slot := Button.new()
+		btn_load_slot.name = "LoadSlot%dButton" % (slot_i + 1)
+		btn_load_slot.text = "Load"
+		btn_load_slot.pressed.connect(func():
+			load_from_slot(slot_i)
+		)
+		save_row.add_child(btn_load_slot)
+	lbl_save_error = _make_label("")
+	lbl_save_error.name = "SaveError"
+	save_box.add_child(lbl_save_error)
+
 	# T-060: hover info for a building under the mouse.
 	lbl_hover = _make_label("")
 	lbl_hover.name = "HoverInfo"
@@ -444,6 +492,52 @@ func toggle_help() -> void:
 		help_panel.visible = help_open
 	if lbl_help != null:
 		lbl_help.text = get_help_text()
+
+func toggle_save_panel() -> void:
+	save_open = not save_open
+	if save_panel != null:
+		save_panel.visible = save_open
+	if save_open:
+		_refresh_save_panel()
+
+func _refresh_save_panel() -> void:
+	if _main == null or not _main.has_method("get_slot_info"):
+		return
+	for i in range(save_slot_labels.size()):
+		var lab: Label = save_slot_labels[i]
+		var info: Dictionary = _main.get_slot_info(i)
+		if not bool(info.get("exists", false)):
+			_set_text(lab, "Slot %d: Empty" % (i + 1))
+		elif not bool(info.get("valid", false)):
+			_set_text(lab, "Slot %d: Broken save" % (i + 1))
+		else:
+			_set_text(lab, "Slot %d: Day %d, Money %d, Population %d" % [i + 1, int(info.get("day", 1)), int(info.get("money", 0)), int(info.get("population", 0))])
+
+func save_to_slot(slot: int) -> bool:
+	if _main == null or not _main.has_method("save_game"):
+		return false
+	var ok: bool = _main.save_game(slot)
+	_refresh_save_panel()
+	if lbl_save_error != null:
+		lbl_save_error.text = "" if ok else "Could not save to slot %d." % (slot + 1)
+	return ok
+
+func load_from_slot(slot: int) -> bool:
+	if _main == null or not _main.has_method("load_game"):
+		return false
+	var ok: bool = _main.load_game(slot)
+	_refresh_save_panel()
+	if lbl_save_error != null:
+		if ok:
+			lbl_save_error.text = ""
+		else:
+			var err: String = ""
+			if "last_load_error" in _main:
+				err = str(_main.last_load_error)
+			if err == "":
+				err = "Could not load slot %d." % (slot + 1)
+			lbl_save_error.text = err
+	return ok
 
 func get_build_prompt_text() -> String:
 	if _main == null:
@@ -551,6 +645,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_dashboard()
 		elif event.keycode == KEY_F3:
 			toggle_god()
+		elif event.keycode == KEY_F5:
+			toggle_save_panel()
 		elif event.keycode == KEY_F10:
 			toggle_help()
 		elif event.keycode == KEY_F4:
@@ -686,6 +782,9 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_goal, "Goal: pop %d/%d, coins %d/%d" % [_main.population, GOAL_POP, _main.money, GOAL_MONEY])
 	_set_text(lbl_pop, "Population: %d" % _main.population)
 	_set_text(lbl_happy, "Happiness: %d" % int(_main.happiness))
+	# T-048: keep the save slot previews current while the panel is open.
+	if save_panel != null and save_open:
+		_refresh_save_panel()
 	# T-060: hover info for the building under the mouse.
 	# T-064: hide hover while the budget panel is open to avoid overlap.
 	if lbl_hover != null and _grid != null and _main != null:
