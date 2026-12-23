@@ -104,6 +104,7 @@ const HELP_LINES := [
 	"Help (F10 to close)",
 	"Move the map: WASD or arrow keys",
 	"Zoom: mouse wheel, + or -",
+	"Pan the view: right or middle mouse drag",
 	"Turn the view 45 degrees: Q or E",
 	"Pause: P or Space",
 	"Speed: 1, 2 or 4",
