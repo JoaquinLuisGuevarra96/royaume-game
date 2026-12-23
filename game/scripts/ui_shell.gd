@@ -64,6 +64,16 @@ const INCOME_FLOAT_DURATION := 0.9
 const INCOME_FLOAT_RISE := 36.0
 # T-047: warning markers above buildings with a stock shortage or other alert.
 var _warning_markers: Dictionary = {}
+# T-075: micro view panel for the inn and its short note.
+var micro_panel: PanelContainer
+var lbl_micro_title: Label
+var lbl_micro_status: Label
+var lbl_micro_rooms: Label
+var lbl_micro_appeal: Label
+var lbl_micro_stock: Label
+var lbl_micro_income: Label
+var lbl_micro_visitors: Label
+var lbl_micro_note: Label
 
 const HELP_LINES := [
 	"Help (F10 to close)",
@@ -76,6 +86,7 @@ const HELP_LINES := [
 	"More keys: Town Hall and Brewery are in the Buildings menu",
 	"Actions: O restock inn, S sell produce, U curfew, B budget, T tech, K sound",
 	"Cancel build: Esc",
+	"View inside inn: point at the inn, Enter (Esc returns to town)",
 	"Save or load: F5",
 	"Help: F10",
 	"Dashboard: F2 (sound, trade and court status)",
@@ -329,6 +340,15 @@ func _ready() -> void:
 			_main.skip_tutorial()
 	)
 	actions_box.add_child(btn_skip_tut)
+	# T-075: view inside the hovered building (inn only in this slice).
+	var btn_view_inside := Button.new()
+	btn_view_inside.text = "View Inside (Enter)"
+	btn_view_inside.name = "ViewInside"
+	btn_view_inside.pressed.connect(func():
+		if _main != null and _main.has_method("view_inside_hovered"):
+			_main.view_inside_hovered()
+	)
+	actions_box.add_child(btn_view_inside)
 	# T-061: toggle weather for testing flow factors.
 	var btn_weather := Button.new()
 	btn_weather.text = "Toggle Weather"
@@ -476,6 +496,51 @@ func _ready() -> void:
 	lbl_alerts.offset_left = 8.0
 	lbl_alerts.custom_minimum_size = Vector2(400, 0)
 	add_child(lbl_alerts)
+
+	# T-075: micro view panel for the inn. Shown instead of the macro panels.
+	micro_panel = PanelContainer.new()
+	micro_panel.name = "MicroPanel"
+	micro_panel.offset_left = 8.0
+	micro_panel.offset_top = 40.0
+	micro_panel.offset_right = 424.0
+	micro_panel.offset_bottom = 300.0
+	micro_panel.visible = false
+	add_child(micro_panel)
+	var micro_box := VBoxContainer.new()
+	micro_panel.add_child(micro_box)
+	lbl_micro_title = _make_label("Inn")
+	lbl_micro_title.name = "MicroTitle"
+	lbl_micro_status = _make_label("Level 1")
+	lbl_micro_status.name = "MicroStatus"
+	lbl_micro_rooms = _make_label("Rooms: 0, occupied beds: 0")
+	lbl_micro_rooms.name = "MicroRooms"
+	lbl_micro_appeal = _make_label("Appeal: 1.0")
+	lbl_micro_appeal.name = "MicroAppeal"
+	lbl_micro_stock = _make_label("Stock: ale 0, food 0")
+	lbl_micro_stock.name = "MicroStock"
+	lbl_micro_income = _make_label("Income per visit: 0")
+	lbl_micro_income.name = "MicroIncome"
+	lbl_micro_visitors = _make_label("Visitors: 0")
+	lbl_micro_visitors.name = "MicroVisitors"
+	var btn_back_town := Button.new()
+	btn_back_town.name = "BackToTown"
+	btn_back_town.text = "Back to town (Esc)"
+	btn_back_town.pressed.connect(func():
+		if _main != null and _main.has_method("exit_micro_view"):
+			_main.exit_micro_view()
+	)
+	for ml in [lbl_micro_title, lbl_micro_status, lbl_micro_rooms, lbl_micro_appeal, lbl_micro_stock, lbl_micro_income, lbl_micro_visitors]:
+		micro_box.add_child(ml)
+	micro_box.add_child(btn_back_town)
+
+	# T-075: short note when a building has nothing inside (or only the inn is ready).
+	lbl_micro_note = _make_label("")
+	lbl_micro_note.name = "MicroNote"
+	lbl_micro_note.offset_top = 56.0
+	lbl_micro_note.offset_bottom = 76.0
+	lbl_micro_note.offset_left = 224.0
+	lbl_micro_note.custom_minimum_size = Vector2(700, 0)
+	add_child(lbl_micro_note)
 
 func _make_label(text: String) -> Label:
 	var l := Label.new()
@@ -691,10 +756,31 @@ func _world_to_screen(world_pos: Vector3) -> Vector2:
 		return Vector2(world_pos.x, world_pos.z)
 	return cam.unproject_position(world_pos)
 
+# T-075: fill the inn micro panel from the live town state (one simulation).
+func _update_micro_panel() -> void:
+	if _main == null:
+		return
+	var cell: Vector2i = _main.get_micro_view_cell()
+	_set_text(lbl_micro_title, "Inn (%d,%d)" % [cell.x, cell.y])
+	_set_text(lbl_micro_status, "Level %d" % int(_main.get_inn_level()))
+	_set_text(lbl_micro_rooms, "Rooms: %d, occupied beds: %d" % [int(_main.get_inn_rooms()), int(_main.get_inn_occupied())])
+	_set_text(lbl_micro_appeal, "Appeal: %.1f" % float(_main.get_inn_appeal()))
+	_set_text(lbl_micro_stock, "Stock: ale %d, food %d" % [int(_main.get_building_stock(cell, "ale")), int(_main.get_building_stock(cell, "food"))])
+	_set_text(lbl_micro_income, "Income per visit: %d" % int(_main.get_income_per_visit()))
+	_set_text(lbl_micro_visitors, "Visitors: %d" % int(_main.get_inn_occupied()))
+
 func _update_warning_markers() -> void:
 	if _grid == null or not is_instance_valid(_grid) or _main == null:
 		return
 	if not ("buildings" in _grid):
+		return
+	# T-075: warning markers belong to the macro view; clear them in the micro view.
+	if _main.has_method("is_micro_view") and _main.is_micro_view():
+		for mcell in _warning_markers:
+			var mlbl: Label = _warning_markers[mcell]
+			if is_instance_valid(mlbl):
+				mlbl.queue_free()
+		_warning_markers.clear()
 		return
 	var targets: Dictionary = {}
 	if _grid.has_method("get_unreachable_businesses"):
@@ -780,6 +866,21 @@ func _process(_delta: float) -> void:
 			lbl_money.modulate = Color.WHITE
 	if _main != null:
 		_set_text(lbl_build, get_build_prompt_text())
+	# T-075: the micro view hides the macro panels and shows the inn panel.
+	var micro75: bool = _main.has_method("is_micro_view") and bool(_main.is_micro_view())
+	if micro_panel != null and micro_panel.visible != micro75:
+		micro_panel.visible = micro75
+	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build]:
+		if macro_item75 != null and macro_item75.visible == micro75:
+			macro_item75.visible = not micro75
+	if micro75 and micro_panel != null:
+		_update_micro_panel()
+	if lbl_micro_note != null:
+		var note75: String = ""
+		if _main.has_method("get_micro_note"):
+			note75 = str(_main.get_micro_note())
+		_set_text(lbl_micro_note, note75)
+		lbl_micro_note.visible = note75 != ""
 	# T-045: show progress toward the early-game goal.
 	if not _goal_met and _main.population >= GOAL_POP and _main.money >= GOAL_MONEY:
 		_goal_met = true
@@ -802,7 +903,7 @@ func _process(_delta: float) -> void:
 			if is_instance_valid(m) and m.has_meta("reason"):
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
-		lbl_hover.visible = hover_text != "" and not budget_open
+		lbl_hover.visible = hover_text != "" and not budget_open and not micro75
 	# Tutorial hint: guided objectives (Phase 12, T-028).
 	if lbl_hint != null and _main != null and _main.has_method("get_tutorial_text"):
 		_set_text(lbl_hint, _main.get_tutorial_text())

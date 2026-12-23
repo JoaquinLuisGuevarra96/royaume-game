@@ -22,6 +22,18 @@ var _zoom_start := 700.0
 var _zoom_target := 700.0
 var _zoom_elapsed := 0.0
 var _zooming := false
+# T-075: micro view (view inside a building). The macro view state is saved on
+# entry and restored on exit, so the town view returns exactly as it was.
+const MICRO_SIZE := 260.0
+const DEFAULT_SIZE := 700.0
+var _micro_active := false
+var _saved_pivot := DEFAULT_PIVOT
+var _saved_size := DEFAULT_SIZE
+var _saved_zoom_start := DEFAULT_SIZE
+var _saved_zoom_target := DEFAULT_SIZE
+var _saved_zoom_elapsed := 0.0
+var _saved_zooming := false
+var _saved_yaw := 0.0
 
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
@@ -33,6 +45,9 @@ func _ready() -> void:
 	_apply_rotation()
 
 func _unhandled_input(event: InputEvent) -> void:
+	# T-075: the micro view holds a fixed camera; it ignores zoom, yaw and pan keys.
+	if _micro_active:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom_by(1.0)
@@ -75,6 +90,9 @@ func _apply_rotation() -> void:
 	look_at(_pivot, Vector3.UP)
 
 func _process(delta: float) -> void:
+	# T-075: no pan or zoom easing while the micro view is shown.
+	if _micro_active:
+		return
 	var moved := false
 	var dir := Vector3.ZERO
 	if Input.is_action_pressed("move_left"):
@@ -100,3 +118,53 @@ func _process(delta: float) -> void:
 			_zooming = false
 	if moved:
 		_apply_rotation()
+
+func is_micro_active() -> bool:
+	return _micro_active
+
+# T-075: save the macro view, then aim the camera close at the building cell.
+# The micro view keeps the macro yaw for its starting side.
+func enter_micro(cell: Vector2i) -> void:
+	if _micro_active:
+		return
+	_saved_pivot = _pivot
+	_saved_size = size
+	_saved_zoom_start = _zoom_start
+	_saved_zoom_target = _zoom_target
+	_saved_zoom_elapsed = _zoom_elapsed
+	_saved_zooming = _zooming
+	_saved_yaw = _yaw
+	_micro_active = true
+	_zooming = false
+	size = MICRO_SIZE
+	_zoom_start = MICRO_SIZE
+	_zoom_target = MICRO_SIZE
+	_zoom_elapsed = 0.0
+	_pivot = Vector3((cell.x + 0.5) * 64.0, 0.0, (cell.y + 0.5) * 64.0)
+	_apply_rotation()
+
+# T-075: restore the macro view exactly as it was before entering.
+func exit_micro() -> void:
+	if not _micro_active:
+		return
+	_micro_active = false
+	_pivot = _saved_pivot
+	size = _saved_size
+	_zoom_start = _saved_zoom_start
+	_zoom_target = _saved_zoom_target
+	_zoom_elapsed = _saved_zoom_elapsed
+	_zooming = _saved_zooming
+	_yaw = _saved_yaw
+	_apply_rotation()
+
+# T-075 AC-5: a load always opens the macro view at the default camera.
+func reset_to_default() -> void:
+	_micro_active = false
+	_pivot = DEFAULT_PIVOT
+	size = DEFAULT_SIZE
+	_zoom_start = DEFAULT_SIZE
+	_zoom_target = DEFAULT_SIZE
+	_zoom_elapsed = 0.0
+	_zooming = false
+	_yaw = 0.0
+	_apply_rotation()

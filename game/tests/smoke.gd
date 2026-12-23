@@ -1863,6 +1863,7 @@ func _init():
 	var t060_markers: Array = []
 	var t048_markers: Array = []
 	var t074_markers: Array = []
+	var t075_markers: Array = []
 	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
 		var t057_fail_start: int = failures.size()
 		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
@@ -2756,6 +2757,301 @@ func _init():
 		cam3.size = size_before
 		cam3.set("_pivot", pivot_before_z)
 		cam3._apply_rotation()
+	# Behavior: view inside the inn (T-075, T-062 slice 1).
+	if ui != null and grid != null and instance.has_method("enter_micro_view"):
+		var cam75 = instance.get_node_or_null("Camera3D")
+		var ts75 = instance._get_time() if instance.has_method("_get_time") else null
+		var saved_money75: int = instance.money
+		var saved_occ75: int = instance.inn_occupied
+		var saved_paused75: bool = false
+		var saved_speed75: float = 1.0
+		if ts75 != null:
+			saved_paused75 = bool(ts75.paused)
+			saved_speed75 = float(ts75.speed)
+		# Three free cells at the far end of the map for the test buildings.
+		var free75: Array = []
+		for fy75 in range(15, -1, -1):
+			for fx75 in range(23, -1, -1):
+				var fc75 := Vector2i(fx75, fy75)
+				if not grid.buildings.has(fc75) and not grid.get_placed().has(fc75):
+					free75.append(fc75)
+					if free75.size() == 3:
+						break
+			if free75.size() == 3:
+				break
+		var b75_inn: Vector2i = free75[0]
+		var b75_house: Vector2i = free75[1]
+		var b75_empty: Vector2i = free75[2]
+		if not grid.place_building(b75_inn, "inn"):
+			failures.append("T-075 could not place the test inn")
+		if not grid.place_building(b75_house, "housing"):
+			failures.append("T-075 could not place the test house")
+		instance.building_stock.erase(b75_inn)
+		instance.add_building_stock(b75_inn, "ale", 7)
+		instance.add_building_stock(b75_inn, "food", 3)
+		instance.inn_occupied = min(1, int(instance.get_inn_rooms()))
+		# A non-default macro camera before entry, so the restore check means something.
+		if cam75 != null:
+			cam75.set("_pivot", Vector3(768.0, 0.0, 512.0))
+			cam75.set("_yaw", PI / 4.0)
+			cam75.set("_zoom_target", 700.0)
+			cam75.set("_zoom_start", 700.0)
+			cam75.set("_zooming", false)
+			cam75.size = 700.0
+			cam75._apply_rotation()
+		ui._process(0.0)
+		# AC-1: only the inn enters the micro view; the rest shows a short note.
+		var f75a: int = failures.size()
+		if instance.enter_micro_view(b75_house):
+			failures.append("T-075 enter_micro_view accepted a housing cell")
+		if instance.is_micro_view():
+			failures.append("T-075 housing cell entered the micro view")
+		if str(instance.get_micro_note()).find("Nothing to see inside") < 0:
+			failures.append("T-075 housing note missing: " + str(instance.get_micro_note()))
+		if instance.enter_micro_view(b75_empty):
+			failures.append("T-075 enter_micro_view accepted empty ground")
+		if instance.is_micro_view():
+			failures.append("T-075 empty ground entered the micro view")
+		ui._process(0.0)
+		if ui.get("lbl_micro_note") == null or not ui.get("lbl_micro_note").visible:
+			failures.append("T-075 Nothing to see inside note not shown")
+		if ui.get("lbl_micro_note") != null and str(ui.get("lbl_micro_note").text).find("Nothing to see inside") < 0:
+			failures.append("T-075 micro note text wrong: " + str(ui.get("lbl_micro_note").text))
+		if not instance.enter_micro_view(b75_inn):
+			failures.append("T-075 enter_micro_view failed for an inn cell")
+		if not instance.is_micro_view():
+			failures.append("T-075 is_micro_view false after entering the inn")
+		ui._process(0.0)
+		var mp75 = ui.get("micro_panel")
+		if mp75 == null or not mp75.visible:
+			failures.append("T-075 MicroPanel not visible in the micro view")
+		for macro75 in [ui.get("build_menu"), ui.get("lbl_alerts"), ui.get("lbl_stock"), ui.get("lbl_goal"), ui.get("lbl_hint")]:
+			if macro75 != null and macro75.visible:
+				failures.append("T-075 macro UI still visible in the micro view")
+		var mt75: String = str(ui.get("lbl_micro_title").text) if ui.get("lbl_micro_title") != null else ""
+		if mt75.find("Inn") < 0 or mt75.find("%d,%d" % [b75_inn.x, b75_inn.y]) < 0:
+			failures.append("T-075 micro title wrong: " + mt75)
+		var ml75: String = str(ui.get("lbl_micro_status").text) if ui.get("lbl_micro_status") != null else ""
+		if ml75.find("Level %d" % int(instance.get_inn_level())) < 0:
+			failures.append("T-075 micro level wrong: " + ml75)
+		var mr75: String = str(ui.get("lbl_micro_rooms").text) if ui.get("lbl_micro_rooms") != null else ""
+		if mr75.find("Rooms: %d" % int(instance.get_inn_rooms())) < 0 or mr75.find("occupied beds: %d" % int(instance.get_inn_occupied())) < 0:
+			failures.append("T-075 micro rooms wrong: " + mr75)
+		var ma75: String = str(ui.get("lbl_micro_appeal").text) if ui.get("lbl_micro_appeal") != null else ""
+		if ma75.find("Appeal: %.1f" % float(instance.get_inn_appeal())) < 0:
+			failures.append("T-075 micro appeal wrong: " + ma75)
+		var ms75: String = str(ui.get("lbl_micro_stock").text) if ui.get("lbl_micro_stock") != null else ""
+		if ms75.find("ale 7") < 0 or ms75.find("food 3") < 0:
+			failures.append("T-075 micro stock wrong: " + ms75)
+		var mi75: String = str(ui.get("lbl_micro_income").text) if ui.get("lbl_micro_income") != null else ""
+		if mi75.find("Income per visit: %d" % int(instance.get_income_per_visit())) < 0:
+			failures.append("T-075 micro income wrong: " + mi75)
+		var mv75: String = str(ui.get("lbl_micro_visitors").text) if ui.get("lbl_micro_visitors") != null else ""
+		if mv75.find("Visitors: %d" % int(instance.get_inn_occupied())) < 0:
+			failures.append("T-075 micro visitors wrong: " + mv75)
+		if cam75 != null:
+			var want_pivot75 := Vector3((b75_inn.x + 0.5) * 64.0, 0.0, (b75_inn.y + 0.5) * 64.0)
+			if cam75.get("_pivot") != want_pivot75:
+				failures.append("T-075 micro camera not aimed at the inn")
+			if absf(cam75.size - 260.0) > 0.01:
+				failures.append("T-075 micro camera size wrong: %f" % cam75.size)
+			# Camera input is ignored in the micro view.
+			var size_micro75: float = cam75.size
+			var yaw_micro75: float = float(cam75.get("_yaw"))
+			var wheel75 := InputEventMouseButton.new()
+			wheel75.button_index = MOUSE_BUTTON_WHEEL_UP
+			wheel75.pressed = true
+			cam75._unhandled_input(wheel75)
+			var keyq75 := InputEventKey.new()
+			keyq75.keycode = KEY_Q
+			keyq75.pressed = true
+			cam75._unhandled_input(keyq75)
+			cam75._process(0.5)
+			if cam75.size != size_micro75 or cam75.get("_pivot") != want_pivot75 or float(cam75.get("_yaw")) != yaw_micro75:
+				failures.append("T-075 micro camera took zoom or yaw input")
+		if failures.size() == f75a:
+			t075_markers.append("T-075 AC-1 PASS")
+		# AC-2: exit restores the exact macro view and the macro UI.
+		var f75b: int = failures.size()
+		var macro_pivot75 := Vector3(768.0, 0.0, 512.0)
+		instance.exit_micro_view()
+		ui._process(0.0)
+		if instance.is_micro_view():
+			failures.append("T-075 exit_micro_view kept the micro view")
+		if mp75 != null and mp75.visible:
+			failures.append("T-075 MicroPanel still visible after exit")
+		for macro75b in [ui.get("build_menu"), ui.get("lbl_alerts"), ui.get("lbl_stock"), ui.get("lbl_goal"), ui.get("lbl_hint")]:
+			if macro75b != null and not macro75b.visible:
+				failures.append("T-075 macro UI not restored after exit")
+		if cam75 != null:
+			if cam75.get("_pivot").distance_to(macro_pivot75) > 0.01:
+				failures.append("T-075 exit did not restore the pivot")
+			if absf(cam75.size - 700.0) > 0.01 or absf(float(cam75.get("_zoom_target")) - 700.0) > 0.01:
+				failures.append("T-075 exit did not restore the zoom")
+			if absf(float(cam75.get("_yaw")) - PI / 4.0) > 0.01:
+				failures.append("T-075 exit did not restore the yaw")
+			# Input works again: Q turns and the wheel sets a zoom target.
+			var keyq75b := InputEventKey.new()
+			keyq75b.keycode = KEY_Q
+			keyq75b.pressed = true
+			cam75._unhandled_input(keyq75b)
+			if absf(float(cam75.get("_yaw"))) > 0.01:
+				failures.append("T-075 Q did not turn the camera after exit")
+			var wheel75b := InputEventMouseButton.new()
+			wheel75b.button_index = MOUSE_BUTTON_WHEEL_UP
+			wheel75b.pressed = true
+			cam75._unhandled_input(wheel75b)
+			if float(cam75.get("_zoom_target")) >= 700.0:
+				failures.append("T-075 wheel did not zoom after exit")
+			cam75.set("_zooming", false)
+			cam75.set("_zoom_start", 700.0)
+			cam75.set("_zoom_target", 700.0)
+			cam75.size = 700.0
+			cam75._apply_rotation()
+		# Back to town button exits too.
+		if instance.enter_micro_view(b75_inn):
+			ui._process(0.0)
+			var btn75 = mp75.find_child("BackToTown", true, false) if mp75 != null else null
+			if btn75 == null:
+				failures.append("T-075 BackToTown button missing")
+			else:
+				btn75.pressed.emit()
+				if instance.is_micro_view():
+					failures.append("T-075 BackToTown did not exit the micro view")
+		else:
+			failures.append("T-075 could not re-enter the micro view for the button check")
+		ui._process(0.0)
+		if cam75 != null and (cam75.get("_pivot").distance_to(macro_pivot75) > 0.01 or absf(cam75.size - 700.0) > 0.01 or absf(float(cam75.get("_yaw"))) > 0.01):
+			failures.append("T-075 BackToTown did not restore the macro camera")
+		if failures.size() == f75b:
+			t075_markers.append("T-075 AC-2 PASS")
+		# AC-3: Enter enters the hovered inn and turns build mode off; Escape returns.
+		var f75c: int = failures.size()
+		instance.build_mode = "inn"
+		instance.hover_cell = b75_empty
+		instance._unhandled_input(_key75(KEY_ENTER))
+		if instance.is_micro_view():
+			failures.append("T-075 Enter on empty ground entered the micro view")
+		if instance.build_mode != "inn":
+			failures.append("T-075 Enter on empty ground changed build mode")
+		instance.hover_cell = b75_house
+		instance._unhandled_input(_key75(KEY_ENTER))
+		if instance.is_micro_view():
+			failures.append("T-075 Enter on housing entered the micro view")
+		instance.hover_cell = b75_inn
+		instance._unhandled_input(_key75(KEY_ENTER))
+		if not instance.is_micro_view():
+			failures.append("T-075 Enter on the inn did not enter the micro view")
+		if instance.build_mode != "":
+			failures.append("T-075 entering the micro view left build mode on: " + str(instance.build_mode))
+		# Build keys do nothing in the micro view.
+		instance._unhandled_input(_key75(KEY_I))
+		if instance.build_mode != "":
+			failures.append("T-075 build key set build mode in the micro view")
+		# Escape returns to the macro view from the micro view.
+		instance._unhandled_input(_key75(KEY_ESCAPE))
+		if instance.is_micro_view():
+			failures.append("T-075 Escape did not exit the micro view")
+		if instance.build_mode != "":
+			failures.append("T-075 Escape in the micro view turned build mode on")
+		# Escape still cancels build mode in the macro view.
+		instance.build_mode = "inn"
+		instance._unhandled_input(_key75(KEY_ESCAPE))
+		if instance.build_mode != "":
+			failures.append("T-075 Escape did not cancel build mode in the macro view")
+		if failures.size() == f75c:
+			t075_markers.append("T-075 AC-3 PASS")
+		# AC-4: pause, speed, money and stock stay in sync in both views.
+		var f75d: int = failures.size()
+		if instance.enter_micro_view(b75_inn):
+			ui._process(0.0)
+			if ts75 != null:
+				ts75.paused = false
+				instance._unhandled_input(_key75(KEY_P))
+				if not ts75.paused:
+					failures.append("T-075 P did not pause the game in the micro view")
+				ts75.paused = false
+				instance._unhandled_input(_key75(KEY_2))
+				if absf(ts75.speed - 2.0) > 0.01:
+					failures.append("T-075 speed key did not change the game speed in the micro view")
+			instance.add_building_stock(b75_inn, "ale", 2)
+			instance.money += 1
+			ui._process(0.0)
+			var ms75b: String = str(ui.get("lbl_micro_stock").text) if ui.get("lbl_micro_stock") != null else ""
+			if ms75b.find("ale 9") < 0:
+				failures.append("T-075 micro panel stock did not update: " + ms75b)
+			if ui.get("lbl_money") != null and str(ui.get("lbl_money").text).find("Money: %d" % instance.money) < 0:
+				failures.append("T-075 money label did not update in the micro view")
+			if ui.get_hover_info(b75_inn).find("ale 9") < 0:
+				failures.append("T-075 macro hover info stock out of sync")
+			if ts75 != null:
+				ts75.paused = saved_paused75
+				ts75.speed = saved_speed75
+			instance.building_stock[b75_inn]["ale"] = 7
+			instance.money = saved_money75
+			instance.exit_micro_view()
+			ui._process(0.0)
+		else:
+			failures.append("T-075 could not enter the micro view for the sync check")
+		if failures.size() == f75d:
+			t075_markers.append("T-075 AC-4 PASS")
+		# AC-5: save and load keep working and a load opens the macro view at the default camera.
+		var f75e: int = failures.size()
+		var sp75: String = ProjectSettings.globalize_path("user://save_2.json")
+		if FileAccess.file_exists(sp75):
+			DirAccess.remove_absolute(sp75)
+		instance.money = 555
+		if instance.enter_micro_view(b75_inn):
+			if not instance.save_game(2):
+				failures.append("T-075 save_game failed in the micro view")
+			instance.money = 1
+			if cam75 != null:
+				cam75.size = 400.0
+				cam75.set("_yaw", 1.0)
+				cam75.set("_pivot", Vector3(100.0, 0.0, 100.0))
+			if not instance.load_game(2):
+				failures.append("T-075 load_game failed: " + str(instance.last_load_error))
+			if instance.money != 555:
+				failures.append("T-075 load did not restore money")
+			if instance.is_micro_view():
+				failures.append("T-075 load kept the micro view")
+			ui._process(0.0)
+			if mp75 != null and mp75.visible:
+				failures.append("T-075 MicroPanel visible after load")
+			if ui.get("build_menu") == null or not ui.get("build_menu").visible:
+				failures.append("T-075 macro UI not visible after load")
+			if cam75 != null:
+				if cam75.get("_pivot").distance_to(Vector3(768.0, 0.0, 512.0)) > 0.01:
+					failures.append("T-075 load did not reset the camera pivot")
+				if absf(cam75.size - 700.0) > 0.01 or absf(float(cam75.get("_zoom_target")) - 700.0) > 0.01:
+					failures.append("T-075 load did not reset the camera zoom")
+				if absf(float(cam75.get("_yaw"))) > 0.01:
+					failures.append("T-075 load did not reset the camera yaw")
+		else:
+			failures.append("T-075 could not enter the micro view for the save check")
+		if FileAccess.file_exists(sp75):
+			DirAccess.remove_absolute(sp75)
+		if failures.size() == f75e:
+			t075_markers.append("T-075 AC-5 PASS")
+		# Clean up the test buildings and state.
+		instance.money = saved_money75
+		instance.inn_occupied = saved_occ75
+		instance.building_stock.erase(b75_inn)
+		grid.remove_building(b75_inn)
+		grid.remove_building(b75_house)
+		instance.micro_note = ""
+		instance.build_mode = ""
+		if instance.is_micro_view():
+			instance.exit_micro_view()
+		if cam75 != null:
+			cam75.set("_zooming", false)
+			cam75.set("_zoom_start", 700.0)
+			cam75.set("_zoom_target", 700.0)
+			cam75.size = 700.0
+			cam75.set("_pivot", Vector3(768.0, 0.0, 512.0))
+			cam75.set("_yaw", 0.0)
+			cam75._apply_rotation()
+		ui._process(0.0)
 	# Actor sprites: the feet sit on the ground, so the sprite is lifted by half its height.
 	if passerbys != null and passerbys.has_method("spawn_one"):
 		var fp3 = passerbys.spawn_one()
@@ -2785,12 +3081,20 @@ func _init():
 		print(m)
 	for m in t074_markers:
 		print(m)
+	for m in t075_markers:
+		print(m)
 	print("SMOKE PASS")
 	quit(0)
 
 func _fail(reason: String):
 	print("SMOKE FAIL: " + reason)
 	quit(1)
+
+func _key75(code: int) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.pressed = true
+	return ev
 
 func _t057_clear_passers(passerbys: Node) -> void:
 	for c in passerbys.get_children():
