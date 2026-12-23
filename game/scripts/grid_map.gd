@@ -121,6 +121,10 @@ func place_building(cell: Vector2i, btype: String = "inn") -> bool:
 		return false
 	buildings[cell] = btype
 	place_building_node(cell, btype)
+	# T-076: notify main so per-building inn state can be initialized.
+	var m = get_parent()
+	if m != null and m.has_method("on_building_placed"):
+		m.on_building_placed(cell, btype)
 	return true
 
 func remove_building(cell: Vector2i) -> void:
@@ -130,6 +134,10 @@ func remove_building(cell: Vector2i) -> void:
 			if is_instance_valid(n):
 				n.queue_free()
 			_building_nodes.erase(cell)
+		# T-076: notify main so per-building inn state can be cleaned up.
+		var m = get_parent()
+		if m != null and m.has_method("on_building_removed"):
+			m.on_building_removed(cell)
 	
 func _tex_for(btype: String) -> Texture2D:
 	match btype:

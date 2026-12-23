@@ -3202,6 +3202,46 @@ func _init():
 	if t079_ok:
 		print("T-079 AC-1 PASS")
 
+	# T-076: contextual per-building actions and per-inn state.
+	var t076_ok: bool = true
+	if ui == null:
+		t076_ok = false
+		failures.append("T-076: UI missing")
+	else:
+		if ui.get("context_panel") == null:
+			t076_ok = false
+			failures.append("T-076: context panel missing")
+		if ui.get("lbl_context_title") == null:
+			t076_ok = false
+			failures.append("T-076: context title missing")
+	# Per-inn state: two inns should track state separately.
+	if instance.has_method("on_building_placed") and grid != null and grid.has_method("place_building"):
+		var c1 := Vector2i(3, 14)
+		var c2 := Vector2i(4, 14)
+		grid.remove_building(c1)
+		grid.remove_building(c2)
+		if grid.place_building(c1, "inn") and grid.place_building(c2, "inn"):
+			# Upgrade only the first inn.
+			if instance.has_method("upgrade_inn_for"):
+				instance.money = 1000
+				if instance.upgrade_inn_for(c1):
+					if instance.get_inn_level_for(c1) != 2:
+						t076_ok = false
+						failures.append("T-076: first inn level not 2 after upgrade")
+					if instance.get_inn_level_for(c2) != 1:
+						t076_ok = false
+						failures.append("T-076: second inn level changed (not per-building)")
+				else:
+					t076_ok = false
+					failures.append("T-076: upgrade_inn_for failed")
+			grid.remove_building(c1)
+			grid.remove_building(c2)
+		else:
+			t076_ok = false
+			failures.append("T-076: could not place two test inns")
+	if t076_ok:
+		print("T-076 AC-1 PASS")
+
 	if t080_ok:
 		print("T-080 AC-1 PASS")
 

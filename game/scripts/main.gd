@@ -15,6 +15,8 @@ var inn_level: int = 1
 # Inn rework v2 (T-044): rooms are the source of lodging capacity.
 var inn_rooms: int = 2
 var inn_occupied: int = 0
+# T-076: per-building inn state. Keyed by Vector2i cell -> {level, rooms, occupied}.
+var inn_states: Dictionary = {}
 var inn_last_reset_day: int = 1
 
 # Per-resident tracking (T-034). Economy still uses the aggregate `population`.
@@ -493,6 +495,86 @@ func get_inn_appeal() -> float:
 	if is_researched("hospitality"):
 		appeal += 0.5
 	return appeal
+
+# T-076: hooks called by GridMap when a building is placed or removed.
+func on_building_placed(cell: Vector2i, btype: String) -> void:
+	# T-076: per-inn state is created lazily on first per-building action.
+	pass
+
+func on_building_removed(cell: Vector2i) -> void:
+	inn_states.erase(cell)
+
+# T-076: per-building inn state helpers.
+func _ensure_inn_state(cell: Vector2i) -> Dictionary:
+	if not inn_states.has(cell):
+		inn_states[cell] = {"level": inn_level, "rooms": inn_rooms, "occupied": inn_occupied}
+	return inn_states[cell]
+
+func get_inn_level_for(cell: Vector2i) -> int:
+	if inn_states.has(cell):
+		return int(inn_states[cell].get("level", inn_level))
+	return inn_level
+
+func get_inn_rooms_for(cell: Vector2i) -> int:
+	if inn_states.has(cell):
+		return int(inn_states[cell].get("rooms", inn_rooms))
+	return inn_rooms
+
+func get_inn_occupied_for(cell: Vector2i) -> int:
+	if inn_states.has(cell):
+		return int(inn_states[cell].get("occupied", inn_occupied))
+	return inn_occupied
+
+func get_inn_appeal_for(cell: Vector2i) -> float:
+	var lvl: int = get_inn_level_for(cell)
+	var rooms: int = get_inn_rooms_for(cell)
+	var appeal: float = 1.0
+	appeal += float(rooms - 2) * 0.1
+	appeal += float(lvl - 1) * INN_LEVEL_APPEAL
+	if is_researched("hospitality"):
+		appeal += 0.5
+	return appeal
+
+func upgrade_inn_for(cell: Vector2i) -> bool:
+	if get_building_count("inn") == 0:
+		return false
+	if not inn_states.has(cell):
+		inn_states[cell] = {"level": inn_level, "rooms": inn_rooms, "occupied": inn_occupied}
+	var st: Dictionary = inn_states[cell]
+	var lvl: int = int(st.get("level", 1))
+	if lvl >= INN_MAX_LEVEL:
+		return false
+	var cost: int = int(INN_UPGRADE_COSTS.get(lvl + 1, 0))
+	if not god_mode:
+		if money < cost:
+			return false
+		money -= cost
+		total_expenses += cost
+	st["level"] = lvl + 1
+	st["rooms"] = max(int(st.get("rooms", 2)), (lvl + 1) + 1)
+	inn_states[cell] = st
+	play_sfx("upgrade")
+	return true
+
+func add_inn_room_for(cell: Vector2i) -> bool:
+	if get_building_count("inn") == 0:
+		return false
+	if not inn_states.has(cell):
+		inn_states[cell] = {"level": inn_level, "rooms": inn_rooms, "occupied": inn_occupied}
+	var st: Dictionary = inn_states[cell]
+	var rooms: int = int(st.get("rooms", 2))
+	if rooms >= INN_MAX_ROOMS:
+		return false
+	var cost: int = INN_ROOM_COST
+	if not god_mode:
+		if money < cost:
+			return false
+		money -= cost
+		total_expenses += cost
+	st["rooms"] = rooms + 1
+	inn_states[cell] = st
+	play_sfx("upgrade")
+	return true
 
 func get_room_cost() -> int:
 	return INN_ROOM_COST
