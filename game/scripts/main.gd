@@ -238,27 +238,24 @@ func _ready() -> void:
 	audio_player = AudioStreamPlayer.new()
 	add_child(audio_player)
 	audio_player.volume_db = 0.0
+	audio_player.tree_exiting.connect(audio_player.stop)
 	music_player = AudioStreamPlayer.new()
 	add_child(music_player)
 	music_player.stream = _make_music()
 	music_player.volume_db = MUSIC_VOLUME_DB
+	music_player.tree_exiting.connect(music_player.stop)
 	if audio_enabled:
 		music_player.play()
 
 func _exit_tree() -> void:
-	var has_audio := audio_player != null or music_player != null
 	if audio_player != null:
 		audio_player.stop()
 		audio_player.stream = null
-	if music_player != null:
-		music_player.stop()
-		music_player.stream = null
-	if has_audio:
-		OS.delay_msec(100)
-	if audio_player != null:
 		audio_player.free()
 		audio_player = null
 	if music_player != null:
+		music_player.stop()
+		music_player.stream = null
 		music_player.free()
 		music_player = null
 
