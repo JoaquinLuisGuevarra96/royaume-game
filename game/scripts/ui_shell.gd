@@ -492,12 +492,19 @@ func toggle_help() -> void:
 		help_panel.visible = help_open
 	if lbl_help != null:
 		lbl_help.text = get_help_text()
+	# T-048 review: Help and Save/Load share the same corner, so only one stays open.
+	if help_open and save_panel != null:
+		save_open = false
+		save_panel.visible = false
 
 func toggle_save_panel() -> void:
 	save_open = not save_open
 	if save_panel != null:
 		save_panel.visible = save_open
 	if save_open:
+		if help_panel != null:
+			help_open = false
+			help_panel.visible = false
 		_refresh_save_panel()
 
 func _refresh_save_panel() -> void:
