@@ -1861,6 +1861,7 @@ func _init():
 	var t049_markers: Array = []
 	var t059_markers: Array = []
 	var t060_markers: Array = []
+	var t048_markers: Array = []
 	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
 		var t057_fail_start: int = failures.size()
 		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
@@ -2423,6 +2424,180 @@ func _init():
 		if failures.size() == f60e:
 			t060_markers.append("T-060 AC-5 PASS")
 
+	# Behavior: save and load reliability (T-048).
+	if ui != null and grid != null and instance.has_method("get_slot_info"):
+		var ts48 = instance._get_time() if instance.has_method("_get_time") else null
+		var saved_money48: int = instance.money
+		var saved_pop48: int = instance.population
+		var saved_slot48: int = instance.current_slot
+		var saved_day48: int = 1
+		var saved_paused48: bool = false
+		var saved_speed48: float = 1.0
+		if ts48 != null:
+			saved_day48 = int(ts48.day)
+			saved_paused48 = bool(ts48.paused)
+			saved_speed48 = float(ts48.speed)
+		var sp48_1: String = ProjectSettings.globalize_path("user://save_1.json")
+		var sp48_2: String = ProjectSettings.globalize_path("user://save_2.json")
+		# AC-1: autosave writes the current slot on the timer in game time, not while paused.
+		var f48a: int = failures.size()
+		if ts48 == null:
+			failures.append("T-048 TimeSystem missing")
+		else:
+			if instance.has_method("get_save_slot_count") and int(instance.get_save_slot_count()) != 3:
+				failures.append("T-048 save slot count is not 3")
+			instance.current_slot = 1
+			if FileAccess.file_exists(sp48_1):
+				DirAccess.remove_absolute(sp48_1)
+			ts48.paused = false
+			ts48.speed = 1.0
+			instance.autosave_timer = float(instance.AUTOSAVE_INTERVAL) - 0.01
+			instance._process(0.02)
+			if not FileAccess.file_exists(sp48_1):
+				failures.append("T-048 autosave did not write the current slot")
+			if FileAccess.file_exists(sp48_1):
+				DirAccess.remove_absolute(sp48_1)
+			ts48.paused = true
+			instance.autosave_timer = float(instance.AUTOSAVE_INTERVAL) - 0.01
+			instance._process(5.0)
+			if FileAccess.file_exists(sp48_1):
+				failures.append("T-048 autosave ran while paused")
+			ts48.paused = saved_paused48
+			ts48.speed = saved_speed48
+			instance.autosave_timer = 0.0
+		if failures.size() == f48a:
+			t048_markers.append("T-048 AC-1 PASS")
+		# AC-2: F5 opens the panel; a slot row saves and loads its own file.
+		var f48b: int = failures.size()
+		var sp48 = ui.get("save_panel")
+		if sp48 == null:
+			failures.append("T-048 SaveLoadPanel missing")
+		else:
+			if sp48.visible:
+				failures.append("T-048 SaveLoadPanel visible at start")
+			var ev48f5 := InputEventKey.new()
+			ev48f5.keycode = KEY_F5
+			ev48f5.pressed = true
+			ui._unhandled_input(ev48f5)
+			if not sp48.visible:
+				failures.append("T-048 F5 did not open SaveLoadPanel")
+			var rows48 = ui.get("save_slot_labels")
+			if rows48 == null or rows48.size() != 3:
+				failures.append("T-048 panel does not list 3 save slots")
+			var btns48: Array = []
+			for b48 in sp48.find_children("*", "Button", true, false):
+				btns48.append(b48)
+			if btns48.size() != 6:
+				failures.append("T-048 panel should have 6 slot buttons, has %d" % btns48.size())
+			if btns48.size() == 6:
+				if FileAccess.file_exists(sp48_1):
+					DirAccess.remove_absolute(sp48_1)
+				instance.money = 777
+				instance.population = 2
+				if ts48 != null:
+					ts48.day = 3
+				btns48[2].pressed.emit()
+				if not FileAccess.file_exists(sp48_1):
+					failures.append("T-048 slot 2 Save button did not write save_1.json")
+				instance.money = 5
+				instance.population = 0
+				if ts48 != null:
+					ts48.day = 1
+				btns48[3].pressed.emit()
+				if instance.money != 777:
+					failures.append("T-048 slot 2 Load button did not restore money")
+				if ts48 != null and int(ts48.day) != 3:
+					failures.append("T-048 slot 2 Load button did not restore day")
+				if instance.population != 2:
+					failures.append("T-048 slot 2 Load button did not restore population")
+				if instance.current_slot != 1:
+					failures.append("T-048 load did not set the current slot")
+			if sp48.visible:
+				var ev48f5b := InputEventKey.new()
+				ev48f5b.keycode = KEY_F5
+				ev48f5b.pressed = true
+				ui._unhandled_input(ev48f5b)
+			if sp48.visible:
+				failures.append("T-048 F5 did not close SaveLoadPanel")
+		if failures.size() == f48b:
+			t048_markers.append("T-048 AC-2 PASS")
+		# AC-3: occupied slot shows day, money and population; empty slot shows Empty.
+		var f48c: int = failures.size()
+		if FileAccess.file_exists(sp48_2):
+			DirAccess.remove_absolute(sp48_2)
+		instance.money = 432
+		instance.population = 5
+		if ts48 != null:
+			ts48.day = 7
+		ui.save_to_slot(1)
+		instance.money = 1
+		instance.population = 0
+		if ts48 != null:
+			ts48.day = 1
+		ui._refresh_save_panel()
+		var labs48 = ui.get("save_slot_labels")
+		if labs48 == null or labs48.size() != 3:
+			failures.append("T-048 slot preview labels missing")
+		else:
+			var occupied48: String = str(labs48[1].text)
+			if occupied48.find("Day 7") < 0 or occupied48.find("Money 432") < 0 or occupied48.find("Population 5") < 0:
+				failures.append("T-048 slot preview wrong: " + occupied48)
+			var empty48: String = str(labs48[2].text)
+			if empty48.find("Empty") < 0:
+				failures.append("T-048 empty slot preview wrong: " + empty48)
+		if failures.size() == f48c:
+			t048_markers.append("T-048 AC-3 PASS")
+		# AC-4: missing or broken slot shows an error and keeps the town unchanged.
+		var f48d: int = failures.size()
+		instance.money = 321
+		if ts48 != null:
+			ts48.day = 9
+		var buildings_before48: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		if FileAccess.file_exists(sp48_2):
+			DirAccess.remove_absolute(sp48_2)
+		var ok_missing48: bool = ui.load_from_slot(2)
+		var err_missing48: String = ""
+		if ui.get("lbl_save_error") != null:
+			err_missing48 = str(ui.get("lbl_save_error").text)
+		if ok_missing48:
+			failures.append("T-048 missing slot load returned true")
+		if err_missing48.to_lower().find("empty") < 0:
+			failures.append("T-048 missing slot error not clear: " + err_missing48)
+		if instance.money != 321 or (ts48 != null and int(ts48.day) != 9):
+			failures.append("T-048 missing slot load changed the town")
+		var bad_f48 := FileAccess.open(sp48_2, FileAccess.WRITE)
+		if bad_f48 == null:
+			failures.append("T-048 could not write broken save file")
+		else:
+			bad_f48.store_string("{ this is not a save")
+			bad_f48.close()
+		var ok_bad48: bool = ui.load_from_slot(2)
+		var err_bad48: String = ""
+		if ui.get("lbl_save_error") != null:
+			err_bad48 = str(ui.get("lbl_save_error").text)
+		if ok_bad48:
+			failures.append("T-048 broken slot load returned true")
+		if err_bad48.to_lower().find("broken") < 0:
+			failures.append("T-048 broken slot error not clear: " + err_bad48)
+		if instance.money != 321 or (ts48 != null and int(ts48.day) != 9):
+			failures.append("T-048 broken slot load changed the town")
+		if grid.has_method("get_buildings_array") and grid.get_buildings_array() != buildings_before48:
+			failures.append("T-048 broken slot load changed buildings")
+		if FileAccess.file_exists(sp48_1):
+			DirAccess.remove_absolute(sp48_1)
+		if FileAccess.file_exists(sp48_2):
+			DirAccess.remove_absolute(sp48_2)
+		if failures.size() == f48d:
+			t048_markers.append("T-048 AC-4 PASS")
+		# Restore town state for the remaining checks.
+		instance.money = saved_money48
+		instance.population = saved_pop48
+		instance.current_slot = saved_slot48
+		if ts48 != null:
+			ts48.day = saved_day48
+			ts48.paused = saved_paused48
+			ts48.speed = saved_speed48
+
 	# Behavior: passerby flow factors (T-061).
 	var ts61 = instance._get_time() if instance.has_method("_get_time") else null
 	var saved_hour61: float = 8.0
@@ -2579,6 +2754,8 @@ func _init():
 	for m in t059_markers:
 		print(m)
 	for m in t060_markers:
+		print(m)
+	for m in t048_markers:
 		print(m)
 	print("SMOKE PASS")
 	quit(0)
