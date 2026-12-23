@@ -399,6 +399,22 @@ func try_place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	play_sfx("build")
 	return true
 
+# T-077: reason why a cell cannot be built on (empty string = allowed).
+func get_placement_reason(cell: Vector2i, btype: String = "inn") -> String:
+	var g = _get_grid()
+	if g == null:
+		return "no grid"
+	if g.placed.has(cell) or g.buildings.has(cell):
+		return "cell occupied"
+	if g.has_method("get_reach_problem"):
+		var rp: String = g.get_reach_problem(cell)
+		if rp != "":
+			return rp
+	var cost := get_building_cost(btype)
+	if not god_mode and money < cost:
+		return "not enough coins"
+	return ""
+
 func toggle_audio() -> void:
 	audio_enabled = not audio_enabled
 	if audio_player != null:

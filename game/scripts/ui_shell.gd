@@ -20,6 +20,8 @@ var lbl_techs: Dictionary = {}
 var btn_techs: Dictionary = {}
 var lbl_build: Label
 var lbl_hover: Label
+# T-077: placement hologram reason line.
+var lbl_build_reason: Label
 var help_panel: PanelContainer
 var help_open: bool = false
 var lbl_help: Label
@@ -453,6 +455,17 @@ func _ready() -> void:
 	lbl_hover.offset_bottom = 72.0
 	lbl_hover.visible = false
 	add_child(lbl_hover)
+	# T-077: reason line for invalid placement.
+	lbl_build_reason = _make_label("")
+	lbl_build_reason.name = "BuildReason"
+	lbl_build_reason.anchor_left = 0.5
+	lbl_build_reason.anchor_right = 0.5
+	lbl_build_reason.offset_left = -200.0
+	lbl_build_reason.offset_top = 8.0
+	lbl_build_reason.offset_right = 200.0
+	lbl_build_reason.offset_bottom = 32.0
+	lbl_build_reason.visible = false
+	add_child(lbl_build_reason)
 
 	# Tutorial hint above alerts.
 	lbl_hint = _make_label("Tutorial: place an inn (I) to attract passerbys.")
@@ -954,7 +967,7 @@ func _process(_delta: float) -> void:
 	var micro75: bool = _main.has_method("is_micro_view") and bool(_main.is_micro_view())
 	if micro_panel != null and micro_panel.visible != micro75:
 		micro_panel.visible = micro75
-	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel]:
+	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel, lbl_build_reason]:
 		if macro_item75 != null and macro_item75.visible == micro75:
 			macro_item75.visible = not micro75
 	if micro75 and micro_panel != null:
@@ -988,6 +1001,28 @@ func _process(_delta: float) -> void:
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
 		lbl_hover.visible = hover_text != "" and not budget_open and not help_open and not tech_open and not save_open and not micro75
+	# T-077: placement hologram follows the cursor in build mode.
+	if _grid != null and _main != null and not micro75:
+		var bm: String = str(_main.build_mode)
+		if bm != "":
+			var hcell: Vector2i = _grid.screen_to_cell(_main.get_viewport().get_mouse_position())
+			var reason: String = ""
+			if _main.has_method("get_placement_reason"):
+				reason = _main.get_placement_reason(hcell, bm)
+			var valid: bool = (reason == "")
+			if _grid.has_method("show_hologram"):
+				_grid.show_hologram(bm, hcell, valid)
+			if lbl_build_reason != null:
+				if reason != "":
+					_set_text(lbl_build_reason, reason)
+					lbl_build_reason.visible = true
+				else:
+					lbl_build_reason.visible = false
+		else:
+			if _grid.has_method("hide_hologram"):
+				_grid.hide_hologram()
+			if lbl_build_reason != null:
+				lbl_build_reason.visible = false
 	# T-076: show contextual panel for the hovered building. (disabled)
 	if false and context_panel != null and _grid != null and _main != null and not micro75:
 		var mouse_pos: Vector2 = _main.get_viewport().get_mouse_position()

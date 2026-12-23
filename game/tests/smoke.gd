@@ -3242,6 +3242,36 @@ func _init():
 	if t076_ok:
 		print("T-076 AC-1 PASS")
 
+	# T-077: placement hologram.
+	var t077_ok: bool = true
+	if ui == null or grid == null:
+		t077_ok = false
+		failures.append("T-077: UI or grid missing")
+	else:
+		if not instance.has_method("get_placement_reason"):
+			t077_ok = false
+			failures.append("T-077: get_placement_reason missing")
+		else:
+			# Off-map cell should have a reason.
+			var reason_occ: String = instance.get_placement_reason(Vector2i(-1, -1), "inn")
+			if reason_occ == "":
+				t077_ok = false
+				failures.append("T-077: occupied cell should have a reason")
+		if ui.get("lbl_build_reason") == null:
+			t077_ok = false
+			failures.append("T-077: build reason label missing")
+		if not grid.has_method("show_hologram") or not grid.has_method("hide_hologram"):
+			t077_ok = false
+			failures.append("T-077: hologram methods missing")
+		else:
+			grid.show_hologram("inn", Vector2i(1, 1), true)
+			if grid.get("hologram") == null:
+				t077_ok = false
+				failures.append("T-077: hologram node missing")
+			grid.hide_hologram()
+	if t077_ok:
+		print("T-077 AC-1 PASS")
+
 	if t080_ok:
 		print("T-080 AC-1 PASS")
 
