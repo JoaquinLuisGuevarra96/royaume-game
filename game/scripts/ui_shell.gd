@@ -957,8 +957,10 @@ func _update_warning_markers() -> void:
 			_warning_markers[cell] = lbl
 		var lbl: Label = _warning_markers[cell]
 		lbl.set_meta("reason", str(targets[cell]))
-		var world_pos := Vector3((cell.x + 0.5) * 64.0, 0.0, (cell.y + 0.5) * 64.0)
-		lbl.position = _world_to_screen(world_pos) + Vector2(-16.0, -48.0)
+		# T-083: position the marker above the building top, so it stays put at any zoom/yaw.
+		var world_pos := Vector3((cell.x + 0.5) * 64.0, 64.0, (cell.y + 0.5) * 64.0)
+		var screen_pos := _world_to_screen(world_pos)
+		lbl.position = screen_pos + Vector2(-16.0, -24.0)
 	# remove markers no longer needed
 	var to_remove: Array = []
 	for cell in _warning_markers:

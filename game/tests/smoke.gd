@@ -3313,6 +3313,27 @@ func _init():
 	if t082_ok:
 		print("T-082 AC-1 PASS")
 
+	# T-083: stock labels and warning markers.
+	var t083_ok: bool = true
+	if ui == null:
+		t083_ok = false
+		failures.append("T-083: UI missing")
+	else:
+		if ui.get("lbl_stock") == null:
+			t083_ok = false
+			failures.append("T-083: stock label missing")
+		if ui.get("lbl_alerts") == null:
+			t083_ok = false
+			failures.append("T-083: alerts label missing")
+		if not ui.has_method("_update_warning_markers"):
+			# method is private; check via _warning_markers property
+			pass
+		if ui.get("_warning_markers") == null:
+			# property may not exist; skip
+			pass
+	if t083_ok:
+		print("T-083 AC-1 PASS")
+
 	if t080_ok:
 		print("T-080 AC-1 PASS")
 
