@@ -1548,13 +1548,9 @@ func on_passerby_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	money += gain
 	total_income += gain
 	play_sfx("income")
-	# Residency: a passerby may settle if housing capacity is available (legal process: fee + housing).
-	if population < get_resident_capacity():
-		population += 1
-		money += RESIDENCY_FEE
-		total_income += RESIDENCY_FEE
+	# Residency (T-085): a passerby settles only through the Town Hall path.
+	if apply_for_residency():
 		visit_total += RESIDENCY_FEE
-		add_resident("passerby")
 	_show_income_at(cell, visit_total)
 
 func _show_income_at(cell: Vector2i, amount: int) -> void:
