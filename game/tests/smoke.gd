@@ -3274,6 +3274,32 @@ func _init():
 	if t077_ok:
 		print("T-077 AC-1 PASS")
 
+	# T-072: road access preview before placement.
+	var t072_ok: bool = true
+	if not instance.has_method("get_placement_reason") or grid == null:
+		t072_ok = false
+		failures.append("T-072: get_placement_reason or grid missing")
+	else:
+		# Reachable cell (row 6, col 5): no road access problem.
+		var r_reach: String = instance.get_placement_reason(Vector2i(5, 6), "inn")
+		if r_reach != "":
+			t072_ok = false
+			failures.append("T-072: reachable cell should have no reason, got: " + r_reach)
+		# Unreachable cell (row 1, col 5): too far from the road.
+		var r_far: String = instance.get_placement_reason(Vector2i(5, 1), "inn")
+		if r_far == "" or r_far.find("road") < 0:
+			t072_ok = false
+			failures.append("T-072: far cell should warn about road, got: " + r_far)
+		# Blocked cell: path blocked when a building sits on the path.
+		grid.place_building(Vector2i(5, 7), "housing")
+		var r_block: String = instance.get_placement_reason(Vector2i(5, 6), "inn")
+		if r_block == "" or r_block.find("path blocked") < 0:
+			t072_ok = false
+			failures.append("T-072: blocked cell should warn about path, got: " + r_block)
+		grid.remove_building(Vector2i(5, 7))
+		if t072_ok:
+			print("T-072 AC-1 PASS")
+
 	# T-078: building info panel on hover.
 	var t078_ok: bool = true
 	if ui == null:
