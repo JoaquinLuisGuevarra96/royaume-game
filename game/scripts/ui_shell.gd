@@ -70,8 +70,12 @@ var _warning_markers: Dictionary = {}
 var micro_panel: PanelContainer
 # T-076: contextual per-building action panel.
 var context_panel: PanelContainer
+# T-078: alias for the hover info panel (same node as context_panel).
+var info_panel: PanelContainer
+var hover_panel: PanelContainer
 var lbl_context_title: Label
 var lbl_context_info: Label
+var lbl_info_hint: Label
 var _last_ctx_cell: Vector2i = Vector2i(-999, -999)
 var _last_mouse_pos: Vector2 = Vector2(-999, -999)
 var lbl_micro_title: Label
@@ -566,23 +570,32 @@ func _ready() -> void:
 		micro_box.add_child(ml)
 	micro_box.add_child(btn_back_town)
 
-	# T-076: contextual per-building action panel (shown on hover).
+	# T-076/T-078: building info panel (shown on hover).
 	context_panel = PanelContainer.new()
 	context_panel.name = "ContextPanel"
 	context_panel.offset_left = 8.0
 	context_panel.offset_top = 40.0
-	context_panel.offset_right = 214.0
-	context_panel.offset_bottom = 200.0
+	context_panel.offset_right = 320.0
+	context_panel.offset_bottom = 260.0
 	context_panel.visible = false
 	add_child(context_panel)
+	info_panel = context_panel
+	hover_panel = context_panel
 	var ctx_box := VBoxContainer.new()
 	context_panel.add_child(ctx_box)
 	lbl_context_title = _make_label("")
 	lbl_context_title.name = "ContextTitle"
+	lbl_context_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ctx_box.add_child(lbl_context_title)
 	lbl_context_info = _make_label("")
 	lbl_context_info.name = "ContextInfo"
+	lbl_context_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_context_info.custom_minimum_size = Vector2(300, 0)
 	ctx_box.add_child(lbl_context_info)
+	lbl_info_hint = _make_label("Press Enter to view inside.")
+	lbl_info_hint.name = "InfoHint"
+	lbl_info_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ctx_box.add_child(lbl_info_hint)
 
 	# T-075: short note when a building has nothing inside (or only the inn is ready).
 	lbl_micro_note = _make_label("")
@@ -967,7 +980,7 @@ func _process(_delta: float) -> void:
 	var micro75: bool = _main.has_method("is_micro_view") and bool(_main.is_micro_view())
 	if micro_panel != null and micro_panel.visible != micro75:
 		micro_panel.visible = micro75
-	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel, lbl_build_reason]:
+	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel, lbl_build_reason, lbl_info_hint]:
 		if macro_item75 != null and macro_item75.visible == micro75:
 			macro_item75.visible = not micro75
 	if micro75 and micro_panel != null:
@@ -1023,8 +1036,11 @@ func _process(_delta: float) -> void:
 				_grid.hide_hologram()
 			if lbl_build_reason != null:
 				lbl_build_reason.visible = false
-	# T-076: show contextual panel for the hovered building. (disabled)
-	if false and context_panel != null and _grid != null and _main != null and not micro75:
+	# T-076/T-078: show building info panel on hover.
+	if context_panel != null and _grid != null and _main != null and (micro75 or str(_main.build_mode) != ""):
+		if context_panel.visible:
+			context_panel.visible = false
+	if context_panel != null and _grid != null and _main != null and not micro75 and str(_main.build_mode) == "":
 		var mouse_pos: Vector2 = _main.get_viewport().get_mouse_position()
 		var ctx_cell: Vector2i
 		if mouse_pos != _last_mouse_pos:
@@ -1042,6 +1058,9 @@ func _process(_delta: float) -> void:
 			if lbl_context_info != null:
 				var info: String = get_hover_info(ctx_cell)
 				_set_text(lbl_context_info, info)
+			if lbl_info_hint != null:
+				var btype2: String = str(_grid.buildings[ctx_cell])
+				lbl_info_hint.visible = (btype2 == "inn")
 		else:
 			if context_panel.visible:
 				context_panel.visible = false
