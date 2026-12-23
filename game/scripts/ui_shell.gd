@@ -451,6 +451,10 @@ func _ready() -> void:
 	lbl_save_error = _make_label("")
 	lbl_save_error.name = "SaveError"
 	save_box.add_child(lbl_save_error)
+	# T-084: short note on what happens to moving people on load.
+	var lbl_save_note := _make_label("Note: passerbys reset on load; residents are restored.")
+	lbl_save_note.name = "SaveNote"
+	save_box.add_child(lbl_save_note)
 
 	# T-060: hover info for a building under the mouse.
 	lbl_hover = _make_label("")

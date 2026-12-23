@@ -832,6 +832,21 @@ func get_passerby_count() -> int:
 		return 0
 	return ps.get_child_count()
 
+# T-084: passerbys are transient. On load they are cleared (reset to the road
+# edge) instead of being saved and restored. Residents are saved and restored.
+func clear_passerbys() -> void:
+	var ps = get_node_or_null("Passerbys")
+	if ps == null:
+		return
+	for c in ps.get_children():
+		ps.remove_child(c)
+		c.queue_free()
+	# Reset the spawner so the next passerby starts fresh.
+	if ps is Node and "_timer" in ps:
+		ps._timer = 0.0
+	if ps is Node and "_wish_index" in ps:
+		ps._wish_index = 0
+
 func get_debug_overlay_text() -> String:
 	var g = _get_grid()
 	var building_count: int = 0
@@ -2002,6 +2017,8 @@ func load_game(slot: int = -1) -> bool:
 	resident_needs_drink = int(parsed.get("resident_needs_drink", 0))
 	# Resident entities (T-037): old saves load with none. Clear then restore positions.
 	clear_resident_entities()
+	# T-084: passerbys are transient; reset them on load.
+	clear_passerbys()
 	if parsed.has("resident_entities") and parsed["resident_entities"] is Array:
 		for e in parsed["resident_entities"]:
 			if e is Dictionary:

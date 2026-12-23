@@ -3334,6 +3334,46 @@ func _init():
 	if t083_ok:
 		print("T-083 AC-1 PASS")
 
+	# T-084: passerbys reset on load; residents persist.
+	var t084_ok: bool = true
+	if instance == null or not instance.has_method("clear_passerbys") or not instance.has_method("save_game") or not instance.has_method("load_game") or not instance.has_method("get_passerby_count"):
+		t084_ok = false
+		failures.append("T-084: required methods missing")
+	else:
+		# Save-note label in the save panel.
+		if ui != null and ui.get("save_panel") != null:
+			var note_found: bool = false
+			for cl in ui.get("save_panel").find_children("*", "Label", true, false):
+				if str(cl.text).find("passerbys reset on load") >= 0:
+					note_found = true
+			if not note_found:
+				t084_ok = false
+				failures.append("T-084: save note missing")
+		# Spawn a passerby, save, load, and confirm passerbys reset.
+		var before_pb: int = instance.get_passerby_count()
+		if passerbys != null and passerbys.has_method("spawn_one"):
+			var pb_t84 = passerbys.spawn_one()
+			if pb_t84 == null:
+				t084_ok = false
+				failures.append("T-084: spawn_one returned null")
+			else:
+				if instance.get_passerby_count() <= before_pb:
+					t084_ok = false
+					failures.append("T-084: passerby did not spawn")
+		if instance.save_game():
+			if instance.load_game():
+				if instance.get_passerby_count() != 0:
+					t084_ok = false
+					failures.append("T-084: passerbys did not reset on load")
+			else:
+				t084_ok = false
+				failures.append("T-084: load_game failed")
+		else:
+			t084_ok = false
+			failures.append("T-084: save_game failed")
+	if t084_ok:
+		print("T-084 AC-1 PASS")
+
 	if t080_ok:
 		print("T-080 AC-1 PASS")
 
