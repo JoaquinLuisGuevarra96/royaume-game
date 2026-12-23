@@ -364,6 +364,8 @@ func _init():
 	# Behavior: resource alerts show in the alert bar.
 	var ui_node = instance.get_node_or_null("UI")
 	if ui_node != null and ui_node.has_method("get_alert_text"):
+		if "auto_pause_enabled" in ui_node:
+			ui_node.auto_pause_enabled = false
 		instance.building_stock.clear()
 		instance.money = 5
 		instance.happiness = 20.0

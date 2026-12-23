@@ -53,6 +53,7 @@ var lbl_inn_level: Label
 var btn_inn_upgrade: Button
 var lbl_inn_rooms: Label
 var btn_add_room: Button
+var btn_auto_pause: Button
 var lbl_inn_occupied: Label
 var lbl_inn_appeal: Label
 # Performance pass (T-033): skip work for hidden panels.
@@ -61,6 +62,12 @@ var _tech_sig: String = ""
 var _last_money: int = -1
 # T-045: early-game goal and win condition.
 var _goal_met: bool = false
+# T-071: auto-pause on a new alert.
+var auto_pause_enabled: bool = true
+var _prev_alerts: Array = []
+var _auto_paused_alert: String = ""
+var _was_paused: bool = false
+var _first_alert_check: bool = true
 const GOAL_POP: int = 10
 const GOAL_MONEY: int = 500
 var _money_flash: float = 0.0
@@ -325,6 +332,15 @@ func _ready() -> void:
 			_main.toggle_pause()
 	)
 	actions_box.add_child(btn_pause)
+	btn_auto_pause = Button.new()
+	btn_auto_pause.text = "Auto-pause: on (A)"
+	btn_auto_pause.pressed.connect(func():
+		auto_pause_enabled = not auto_pause_enabled
+		btn_auto_pause.text = "Auto-pause: %s (A)" % ("on" if auto_pause_enabled else "off")
+		if not auto_pause_enabled and lbl_alerts != null:
+			lbl_alerts.modulate = Color.WHITE
+	)
+	actions_box.add_child(btn_auto_pause)
 	for spd in [1.0, 2.0, 4.0]:
 		var btn_spd := Button.new()
 		btn_spd.text = "Speed %s" % str(int(spd))
@@ -854,6 +870,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_save_panel()
 		elif event.keycode == KEY_F10:
 			toggle_help()
+		elif event.keycode == KEY_A:
+			auto_pause_enabled = not auto_pause_enabled
+			if btn_auto_pause != null:
+				btn_auto_pause.text = "Auto-pause: %s (A)" % ("on" if auto_pause_enabled else "off")
+			if not auto_pause_enabled and lbl_alerts != null:
+				lbl_alerts.modulate = Color.WHITE
 		elif event.keycode == KEY_F4:
 			if _main != null and _main.has_method("grant_money") and _main.is_god_mode():
 				_main.grant_money(1000)
@@ -1204,6 +1226,29 @@ func _process(_delta: float) -> void:
 			_set_text(lbl_alerts, "Alerts: none")
 		else:
 			_set_text(lbl_alerts, "Alerts: " + ", ".join(alerts))
+		# T-071: auto-pause on a new alert.
+		var new_alerts: Array = []
+		for a in alerts:
+			if not _prev_alerts.has(a):
+				new_alerts.append(a)
+		var currently_paused: bool = (_ts != null and _ts.paused)
+		if _first_alert_check:
+			_first_alert_check = false
+		elif auto_pause_enabled and not currently_paused and new_alerts.size() > 0 and _auto_paused_alert == "":
+			if _main.has_method("toggle_pause"):
+				_main.toggle_pause()
+			_auto_paused_alert = str(new_alerts[0])
+			if lbl_alerts != null:
+				lbl_alerts.modulate = Color(1.0, 0.3, 0.3)
+		# Reset highlight when alerts clear or auto-pause is off.
+		if alerts.is_empty() or not auto_pause_enabled:
+			if lbl_alerts != null:
+				lbl_alerts.modulate = Color.WHITE
+		_prev_alerts = alerts.duplicate()
+		# Track pause state to detect unpause and clear the auto-paused alert.
+		if _was_paused and not currently_paused:
+			_auto_paused_alert = ""
+		_was_paused = currently_paused
 	_update_warning_markers()
 	if budget_open and lbl_budget_income != null:
 		var budget: Dictionary = {"income": 0, "expenses": 0, "net": 0}
