@@ -140,11 +140,12 @@ func _init():
 				instance.population = 0
 				instance._sync_worker_assignments()
 
-	# Behavior: passerby becomes resident via inn visit (residency).
+	# Behavior: passerby becomes resident via inn visit (residency, T-085: Town Hall required).
 	if instance.has_method("on_passerby_visited") and grid != null and grid.has_method("place_building") and passerbys != null and passerbys.has_method("spawn_one"):
 		var rcell := Vector2i(20, 8)
 		var rhouse := Vector2i(21, 8)
-		if grid.place_building(rhouse, "housing") and grid.place_building(rcell, "inn"):
+		var rth := Vector2i(22, 8)
+		if grid.place_building(rhouse, "housing") and grid.place_building(rcell, "inn") and grid.place_building(rth, "town_hall"):
 			instance.population = 0
 			instance.money = 100
 			var r_before: int = instance.population
@@ -186,6 +187,7 @@ func _init():
 		# cleanup
 		grid.remove_building(rcell)
 		grid.remove_building(rhouse)
+		grid.remove_building(rth)
 		instance.population = 0
 
 	# Behavior: per-resident tracking (T-034).
@@ -3373,6 +3375,33 @@ func _init():
 			failures.append("T-084: save_game failed")
 	if t084_ok:
 		print("T-084 AC-1 PASS")
+
+	# T-085: one residency rule (Town Hall required).
+	var t085_ok: bool = true
+	if instance == null or not instance.has_method("apply_for_residency") or not instance.has_method("has_town_hall") or not instance.has_method("on_passerby_visited"):
+		t085_ok = false
+		failures.append("T-085: required methods missing")
+	else:
+		# Without a Town Hall, apply_for_residency fails.
+		instance.population = 0
+		if instance.apply_for_residency():
+			t085_ok = false
+			failures.append("T-085: residency succeeded without Town Hall")
+		# With a Town Hall and capacity, it succeeds.
+		var thc := Vector2i(24, 9)
+		var thh := Vector2i(25, 9)
+		if grid != null and grid.has_method("place_building"):
+			if grid.place_building(thh, "housing") and grid.place_building(thc, "town_hall"):
+				instance.population = 0
+				if not instance.apply_for_residency():
+					t085_ok = false
+					failures.append("T-085: residency failed with Town Hall")
+				grid.remove_building(thc)
+				grid.remove_building(thh)
+				instance.population = 0
+		# Note in save panel? (T-084 already added). Nothing extra here.
+	if t085_ok:
+		print("T-085 AC-1 PASS")
 
 	if t080_ok:
 		print("T-080 AC-1 PASS")
