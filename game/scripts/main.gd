@@ -8,7 +8,7 @@ var current_slot: int = 0
 var autosave_timer: float = 0.0
 var last_load_error: String = ""
 
-var money: int = 100
+var money: int = 200
 var population: int = 0
 var happiness: float = 50.0
 var inn_level: int = 1
