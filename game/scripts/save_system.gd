@@ -19,6 +19,10 @@ func save_game(slot: int = -1) -> bool:
 	var buildings_arr: Array = []
 	if g.has_method("get_buildings_array"):
 		buildings_arr = g.get_buildings_array()
+	var inn_states_arr: Array = []
+	for cell in main.inn_states:
+		var st: Dictionary = main.inn_states[cell]
+		inn_states_arr.append({"x": cell.x, "y": cell.y, "level": int(st.get("level", main.inn_level)), "rooms": int(st.get("rooms", main.inn_rooms)), "occupied": int(st.get("occupied", 0))})
 	main._sync_worker_assignments()
 	var assignments_arr: Array = []
 	for cell in main.worker_assignments:
@@ -41,6 +45,7 @@ func save_game(slot: int = -1) -> bool:
 		"research_hours_left": main.research_hours_left,
 		"zones": zones_arr,
 		"buildings": buildings_arr,
+		"inn_states": inn_states_arr,
 		"worker_assignments": assignments_arr,
 		"building_stock": main._building_stock_save(),
 		"business_timers": main._business_timers_array(),
@@ -114,6 +119,18 @@ func load_game(slot: int = -1) -> bool:
 			var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
 			main.worker_assignments[cell] = int(e.get("count", 0))
 	main._sync_worker_assignments()
+	# Per-inn state (T-076): restore if present; old saves keep the default.
+	main.inn_states.clear()
+	if parsed.has("inn_states") and parsed["inn_states"] is Array:
+		for e in parsed["inn_states"]:
+			if not (e is Dictionary):
+				continue
+			var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
+			main.inn_states[cell] = {
+				"level": clampi(int(e.get("level", main.inn_level)), 1, main.INN_MAX_LEVEL),
+				"rooms": clampi(int(e.get("rooms", main.inn_rooms)), 1, main.INN_MAX_ROOMS),
+				"occupied": clampi(int(e.get("occupied", 0)), 0, main.INN_MAX_ROOMS),
+			}
 	if parsed.has("building_stock") and parsed["building_stock"] is Array:
 		main._load_building_stock(parsed["building_stock"])
 	else:
