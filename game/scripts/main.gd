@@ -1643,6 +1643,32 @@ func get_tutorial_text() -> String:
 		return "Tutorial complete: your town is running. Keep growing!"
 	return str(TUTORIAL_OBJECTIVES[step].get("text", ""))
 
+# T-082: short next-step hint for the goal panel.
+func get_next_step() -> String:
+	var g = _get_grid()
+	if g == null:
+		return ""
+	# No inn yet.
+	if not ("buildings" in g) or g.buildings.size() == 0:
+		return "Build an inn (I) to attract passerbys."
+	var has_inn: bool = false
+	var has_housing: bool = false
+	for cell in g.buildings:
+		var bt: String = str(g.buildings[cell])
+		if bt == "inn":
+			has_inn = true
+		if bt == "housing":
+			has_housing = true
+	if not has_inn:
+		return "Build an inn (I) to attract passerbys."
+	if not has_housing:
+		return "Build housing (H) for residents."
+	if money < 100:
+		return "Sell produce (S) to earn coins."
+	if not is_researched("basic_tools") and TECHS.has("basic_tools"):
+		return "Research a tech (T)."
+	return "Expand the town and climb the tech tree."
+
 func start_research(tech_id: String) -> bool:
 	if not TECHS.has(tech_id) or researched.has(tech_id) or current_research != "":
 		return false

@@ -5,6 +5,10 @@ var _ts: Node
 var _grid: Node
 var lbl_money: Label
 var lbl_goal: Label
+# T-082: goal and next-step panel.
+var goal_panel: PanelContainer
+var lbl_next_step: Label
+var lbl_next_action: Label
 var lbl_pop: Label
 var lbl_happy: Label
 var lbl_date: Label
@@ -597,6 +601,23 @@ func _ready() -> void:
 	lbl_info_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ctx_box.add_child(lbl_info_hint)
 
+	# T-082: goal and next-step panel.
+	goal_panel = PanelContainer.new()
+	goal_panel.name = "GoalPanel"
+	goal_panel.offset_left = 8.0
+	goal_panel.offset_top = 220.0
+	goal_panel.offset_right = 320.0
+	goal_panel.offset_bottom = 320.0
+	goal_panel.visible = true
+	add_child(goal_panel)
+	var goal_box := VBoxContainer.new()
+	goal_panel.add_child(goal_box)
+	lbl_next_step = _make_label("")
+	lbl_next_step.name = "NextStep"
+	lbl_next_step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal_box.add_child(lbl_next_step)
+	lbl_next_action = lbl_next_step
+
 	# T-075: short note when a building has nothing inside (or only the inn is ready).
 	lbl_micro_note = _make_label("")
 	lbl_micro_note.name = "MicroNote"
@@ -980,7 +1001,7 @@ func _process(_delta: float) -> void:
 	var micro75: bool = _main.has_method("is_micro_view") and bool(_main.is_micro_view())
 	if micro_panel != null and micro_panel.visible != micro75:
 		micro_panel.visible = micro75
-	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel, lbl_build_reason, lbl_info_hint]:
+	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel, lbl_build_reason, lbl_info_hint, goal_panel]:
 		if macro_item75 != null and macro_item75.visible == micro75:
 			macro_item75.visible = not micro75
 	if micro75 and micro_panel != null:
@@ -998,6 +1019,8 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_goal, "Goal met: town thrives!")
 	else:
 		_set_text(lbl_goal, "Goal: pop %d/%d, coins %d/%d" % [_main.population, GOAL_POP, _main.money, GOAL_MONEY])
+	if lbl_next_step != null and _main != null and _main.has_method("get_next_step"):
+		_set_text(lbl_next_step, _main.get_next_step())
 	_set_text(lbl_pop, "Population: %d" % _main.population)
 	_set_text(lbl_happy, "Happiness: %d" % int(_main.happiness))
 	# T-048: keep the save slot previews current while the panel is open.
