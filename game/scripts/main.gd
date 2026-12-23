@@ -1451,25 +1451,51 @@ func _show_income_at(cell: Vector2i, amount: int) -> void:
 	if ui != null and ui.has_method("show_income_at"):
 		ui.show_income_at(cell, amount)
 
-func restock_inn() -> bool:
-	if money < RESTOCK_COST:
-		return false
-	# Target an inn building.
-	var target: Vector2i = Vector2i(-1, -1)
+func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
+	# Determine target inns.
+	var targets: Array = []
 	var g = _get_grid()
-	if g != null and g.has_method("get_buildings_array"):
-		for b in g.get_buildings_array():
-			if b is Dictionary and str(b.get("type", "")) == "inn":
-				target = Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))
-				break
-	if target == Vector2i(-1, -1):
+	if cell != Vector2i(-1, -1):
+		# Restock a single inn at the given cell.
+		if g != null and g.has_method("get_buildings"):
+			var buildings: Dictionary = g.get_buildings()
+			if buildings.has(cell) and str(buildings[cell]) == "inn":
+				targets.append(cell)
+		if targets.is_empty():
+			play_sfx("denied")
+			return false
+	else:
+		# Town-wide: restock every inn.
+		if g != null and g.has_method("get_buildings_array"):
+			for b in g.get_buildings_array():
+				if b is Dictionary and str(b.get("type", "")) == "inn":
+					targets.append(Vector2i(int(b.get("x", 0)), int(b.get("y", 0))))
+		if targets.is_empty():
+			play_sfx("denied")
+			return false
+	# Filter to inns that can take at least one unit of ale or food.
+	var restockable: Array = []
+	for t in targets:
+		_ensure_building_stock(t)
+		var ale_room: int = GOOD_STOCK_CAP - get_building_stock(t, "ale")
+		var food_room: int = GOOD_STOCK_CAP - get_building_stock(t, "food")
+		if ale_room > 0 or food_room > 0:
+			restockable.append(t)
+	if restockable.is_empty():
+		play_sfx("denied")
 		return false
-	money -= RESTOCK_COST
-	total_expenses += RESTOCK_COST
+	# Check money.
+	var total_cost: int = RESTOCK_COST * restockable.size()
+	if money < total_cost:
+		play_sfx("denied")
+		return false
+	# Charge and add stock.
+	money -= total_cost
+	total_expenses += total_cost
 	var amount: int = get_restock_amount()
-	_ensure_building_stock(target)
-	add_building_stock(target, "ale", amount)
-	add_building_stock(target, "food", amount)
+	for t in restockable:
+		add_building_stock(t, "ale", amount)
+		add_building_stock(t, "food", amount)
 	play_sfx("restock")
 	return true
 
