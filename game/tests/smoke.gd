@@ -665,6 +665,9 @@ func _init():
 	if instance.has_method("restock_inn"):
 		instance.money = 500
 		instance.building_stock.clear()
+		if grid != null and grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array([])
+			grid.load_placed_from_array([])
 		var scell0 := Vector2i(20, 8)
 		if grid != null and grid.has_method("place_building"):
 			grid.place_building(scell0, "inn")
@@ -731,6 +734,75 @@ func _init():
 		instance.building_stock.clear()
 	else:
 		failures.append("restock_inn missing")
+
+	# Behavior: restock all inns (T-081).
+	if instance.has_method("restock_inn") and grid != null and grid.has_method("place_building"):
+		var t081_markers: Array = []
+		instance.money = 500
+		instance.building_stock.clear()
+		if grid != null and grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array([])
+			grid.load_placed_from_array([])
+		var r81_c1 := Vector2i(20, 8)
+		var r81_c2 := Vector2i(21, 8)
+		grid.place_building(r81_c1, "inn")
+		grid.place_building(r81_c2, "inn")
+		# AC-1: town-wide restock serves all inns.
+		var r81_money_before: int = instance.money
+		if instance.restock_inn():
+			if instance.money == r81_money_before - 40 and instance.get_building_stock(r81_c1, "ale") >= 5 and instance.get_building_stock(r81_c1, "food") >= 5 and instance.get_building_stock(r81_c2, "ale") >= 5 and instance.get_building_stock(r81_c2, "food") >= 5:
+				t081_markers.append("T-081 AC-1 PASS")
+			else:
+				failures.append("T-081 AC-1: town-wide restock wrong (money or stock)")
+		else:
+			failures.append("T-081 AC-1: town-wide restock failed")
+		# AC-2: refused at cap, no charge.
+		instance.building_stock.clear()
+		instance.money = 500
+		instance.add_building_stock(r81_c1, "ale", 40)
+		instance.add_building_stock(r81_c1, "food", 40)
+		var r81_cap_money: int = instance.money
+		if instance.restock_inn(r81_c1):
+			failures.append("T-081 AC-2: restock at cap should be refused")
+		elif instance.money != r81_cap_money:
+			failures.append("T-081 AC-2: money taken at cap")
+		else:
+			t081_markers.append("T-081 AC-2 PASS")
+		# AC-3: two inns restocked one at a time by cell.
+		instance.building_stock.clear()
+		instance.money = 500
+		var r81_money_a: int = instance.money
+		if not instance.restock_inn(r81_c1):
+			failures.append("T-081 AC-3: first per-inn restock failed")
+		elif instance.money != r81_money_a - 20:
+			failures.append("T-081 AC-3: first restock cost wrong")
+		else:
+			var r81_money_b: int = instance.money
+			if not instance.restock_inn(r81_c2):
+				failures.append("T-081 AC-3: second per-inn restock failed")
+			elif instance.money != r81_money_b - 20:
+				failures.append("T-081 AC-3: second restock cost wrong")
+			else:
+				t081_markers.append("T-081 AC-3 PASS")
+		# AC-4: partial stock (ale at cap, food empty).
+		instance.building_stock.clear()
+		instance.money = 500
+		instance.add_building_stock(r81_c1, "ale", 40)
+		var r81_partial_money: int = instance.money
+		if not instance.restock_inn(r81_c1):
+			failures.append("T-081 AC-4: partial restock refused")
+		elif instance.get_building_stock(r81_c1, "ale") != 40:
+			failures.append("T-081 AC-4: ale changed at cap")
+		elif instance.get_building_stock(r81_c1, "food") < 1:
+			failures.append("T-081 AC-4: food not added on partial")
+		elif instance.money != r81_partial_money - 20:
+			failures.append("T-081 AC-4: partial restock cost wrong")
+		else:
+			t081_markers.append("T-081 AC-4 PASS")
+		instance.building_stock.clear()
+		# Print markers.
+		for m in t081_markers:
+			print(m)
 
 	# Behavior: taverns (T-013).
 	if instance.has_method("on_tavern_visited") and grid != null and grid.has_method("place_building"):
@@ -3083,6 +3155,7 @@ func _init():
 		print(m)
 	for m in t075_markers:
 		print(m)
+	# T-081 markers printed inline above; also re-print here if any were collected late.
 	print("SMOKE PASS")
 	quit(0)
 
