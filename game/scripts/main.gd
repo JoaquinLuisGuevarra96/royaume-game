@@ -1192,17 +1192,17 @@ func _run_consumption() -> void:
 	resident_needs_drink = demand
 	resident_needs_food = demand
 	# Ale and food come from building stock; grain counts as food for residents.
-	var total_ale: int = get_good_stock("ale")
-	var total_food: int = get_good_stock("food") + get_good_stock("grain")
+	var total_ale: int = economy.get_good_stock("ale")
+	var total_food: int = economy.get_good_stock("food") + economy.get_good_stock("grain")
 	var had_stock: bool = total_ale >= demand and total_food >= demand
 	if had_stock:
 		# Drain from virtual then building stocks.
-		take_good("ale", demand)
+		economy.take_good("ale", demand)
 		var rem_food: int = demand
-		var tf: int = take_good("food", rem_food)
+		var tf: int = economy.take_good("food", rem_food)
 		rem_food -= tf
 		if rem_food > 0:
-			take_good("grain", rem_food)
+			economy.take_good("grain", rem_food)
 		happiness = min(happiness + 0.5, 100.0)
 	else:
 		happiness = max(happiness - 1.0, 0.0)
@@ -1223,7 +1223,7 @@ func buy_ale(n: int = 1) -> bool:
 	var cost: int = n * MARKET_BUY_PRICE_ALE
 	if money < cost or market_ale_stock < n:
 		return false
-	if add_good("ale", n) < n:
+	if economy.add_good("ale", n) < n:
 		return false
 	money -= cost
 	total_expenses += cost
@@ -1234,7 +1234,7 @@ func buy_food(n: int = 1) -> bool:
 	var cost: int = n * MARKET_BUY_PRICE_FOOD
 	if money < cost or market_food_stock < n:
 		return false
-	if add_good("food", n) < n:
+	if economy.add_good("food", n) < n:
 		return false
 	money -= cost
 	total_expenses += cost
@@ -1242,7 +1242,7 @@ func buy_food(n: int = 1) -> bool:
 	return true
 
 func sell_ale(n: int = 1) -> bool:
-	if n <= 0 or take_good("ale", n) < n:
+	if n <= 0 or economy.take_good("ale", n) < n:
 		return false
 	market_ale_stock += n
 	money += n * MARKET_SELL_PRICE_ALE
@@ -1250,7 +1250,7 @@ func sell_ale(n: int = 1) -> bool:
 	return true
 
 func sell_food(n: int = 1) -> bool:
-	if n <= 0 or take_good("food", n) < n:
+	if n <= 0 or economy.take_good("food", n) < n:
 		return false
 	market_food_stock += n
 	money += n * MARKET_SELL_PRICE_FOOD
@@ -1258,7 +1258,7 @@ func sell_food(n: int = 1) -> bool:
 	return true
 
 func sell_produce(n: int = 1) -> bool:
-	if n <= 0 or take_good("grain", n) < n:
+	if n <= 0 or economy.take_good("grain", n) < n:
 		return false
 	market_food_stock += n
 	money += n * MARKET_SELL_PRICE_FOOD
@@ -1269,24 +1269,24 @@ func sell_produce(n: int = 1) -> bool:
 func on_tavern_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	var gain: int = get_tavern_income()
 	# Farm stock (grain) for the tavern bonus: pull and consume from buildings.
-	if get_total_stock("grain") > 0:
-		pull_stock(cell, "grain", 1)
-		take_building_stock(cell, "grain", 1)
+	if economy.get_total_stock("grain") > 0:
+		economy.pull_stock(cell, "grain", 1)
+		economy.take_building_stock(cell, "grain", 1)
 		gain += TAVERN_FARM_BONUS
-	pull_stock(cell, "ale", 1)
-	pull_stock(cell, "food", 1)
-	var had_both: bool = get_building_stock(cell, "ale") > 0 and get_building_stock(cell, "food") > 0
-	var had_one: bool = (get_building_stock(cell, "ale") > 0) != (get_building_stock(cell, "food") > 0)
-	var had_none: bool = get_building_stock(cell, "ale") <= 0 and get_building_stock(cell, "food") <= 0
+	economy.pull_stock(cell, "ale", 1)
+	economy.pull_stock(cell, "food", 1)
+	var had_both: bool = economy.get_building_stock(cell, "ale") > 0 and economy.get_building_stock(cell, "food") > 0
+	var had_one: bool = (economy.get_building_stock(cell, "ale") > 0) != (economy.get_building_stock(cell, "food") > 0)
+	var had_none: bool = economy.get_building_stock(cell, "ale") <= 0 and economy.get_building_stock(cell, "food") <= 0
 	if had_both:
-		take_building_stock(cell, "ale", 1)
-		take_building_stock(cell, "food", 1)
+		economy.take_building_stock(cell, "ale", 1)
+		economy.take_building_stock(cell, "food", 1)
 		gain += TAVERN_STOCK_BONUS
 	elif had_one:
-		if get_building_stock(cell, "ale") > 0:
-			take_building_stock(cell, "ale", 1)
+		if economy.get_building_stock(cell, "ale") > 0:
+			economy.take_building_stock(cell, "ale", 1)
 		else:
-			take_building_stock(cell, "food", 1)
+			economy.take_building_stock(cell, "food", 1)
 		gain += 4
 	if had_both:
 		happiness = min(happiness + 1.0, 100.0)
@@ -1301,21 +1301,21 @@ func on_passerby_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	# The inn level bonus applies only to a served visit (ale or food).
 	var level_bonus: int = (inn_level - 1) * INN_LEVEL_INCOME
 	# Pull from nearest source if the inn is empty.
-	pull_stock(cell, "ale", 1)
-	pull_stock(cell, "food", 1)
-	var had_both: bool = get_building_stock(cell, "ale") > 0 and get_building_stock(cell, "food") > 0
-	var had_one: bool = (get_building_stock(cell, "ale") > 0) != (get_building_stock(cell, "food") > 0)
-	var had_none: bool = get_building_stock(cell, "ale") <= 0 and get_building_stock(cell, "food") <= 0
+	economy.pull_stock(cell, "ale", 1)
+	economy.pull_stock(cell, "food", 1)
+	var had_both: bool = economy.get_building_stock(cell, "ale") > 0 and economy.get_building_stock(cell, "food") > 0
+	var had_one: bool = (economy.get_building_stock(cell, "ale") > 0) != (economy.get_building_stock(cell, "food") > 0)
+	var had_none: bool = economy.get_building_stock(cell, "ale") <= 0 and economy.get_building_stock(cell, "food") <= 0
 	if had_both:
-		take_building_stock(cell, "ale", 1)
-		take_building_stock(cell, "food", 1)
+		economy.take_building_stock(cell, "ale", 1)
+		economy.take_building_stock(cell, "food", 1)
 		gain += SERVED_BONUS
 		gain += level_bonus
 	elif had_one:
-		if get_building_stock(cell, "ale") > 0:
-			take_building_stock(cell, "ale", 1)
+		if economy.get_building_stock(cell, "ale") > 0:
+			economy.take_building_stock(cell, "ale", 1)
 		else:
-			take_building_stock(cell, "food", 1)
+			economy.take_building_stock(cell, "food", 1)
 		gain += 2
 		gain += level_bonus
 	if had_both:
@@ -1370,9 +1370,9 @@ func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
 	# Filter to inns that can take at least one unit of ale or food.
 	var restockable: Array = []
 	for t in targets:
-		_ensure_building_stock(t)
-		var ale_room: int = GOOD_STOCK_CAP - get_building_stock(t, "ale")
-		var food_room: int = GOOD_STOCK_CAP - get_building_stock(t, "food")
+		economy._ensure_building_stock(t)
+		var ale_room: int = GOOD_STOCK_CAP - economy.get_building_stock(t, "ale")
+		var food_room: int = GOOD_STOCK_CAP - economy.get_building_stock(t, "food")
 		if ale_room > 0 or food_room > 0:
 			restockable.append(t)
 	if restockable.is_empty():
@@ -1388,8 +1388,8 @@ func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
 	total_expenses += total_cost
 	var amount: int = get_restock_amount()
 	for t in restockable:
-		add_building_stock(t, "ale", amount)
-		add_building_stock(t, "food", amount)
+		economy.add_building_stock(t, "ale", amount)
+		economy.add_building_stock(t, "food", amount)
 	play_sfx("restock")
 	return true
 
@@ -1525,7 +1525,7 @@ func _process(delta: float) -> void:
 			consumption_timer -= CONSUMPTION_INTERVAL
 			_run_consumption()
 		# Generic business production (T-030): the farm, the brewery and future businesses.
-		_process_businesses(delta * ts.speed)
+		economy._process_businesses(delta * ts.speed)
 		# Performance pass (T-033): refresh cached building counts at most every 0.5 s.
 		_building_count_timer += delta * ts.speed
 		if not _building_counts_valid or _building_count_timer >= BUILDING_COUNT_REFRESH:

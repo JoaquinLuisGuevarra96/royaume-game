@@ -38,11 +38,13 @@ func get_building_stock(cell: Vector2i, good: String) -> int:
 	return int(s.get(good, 0))
 
 func add_building_stock(cell: Vector2i, good: String, amount: int) -> int:
-	if not main.GOODS.has(good) or amount <= 0:
+	var goods = main.GOODS
+	if not goods.has(good) or amount <= 0:
 		return 0
+	var cap = main.GOOD_STOCK_CAP
 	var s: Dictionary = _ensure_building_stock(cell)
 	var cur: int = int(s.get(good, 0))
-	var moved: int = min(amount, main.GOOD_STOCK_CAP - cur)
+	var moved: int = min(amount, cap - cur)
 	if moved <= 0:
 		return 0
 	s[good] = cur + moved
@@ -102,22 +104,24 @@ func get_good_stock(good: String) -> int:
 	return get_total_stock(good)
 
 func add_good(good: String, amount: int) -> int:
-	if not main.GOODS.has(good) or amount <= 0:
+	var goods = main.GOODS
+	if not goods.has(good) or amount <= 0:
 		return 0
 	var g = _get_grid()
 	if g != null and g.has_method("get_buildings_array"):
 		for b in g.get_buildings_array():
 			if b is Dictionary:
 				_ensure_building_stock(Vector2i(int(b.get("x", 0)), int(b.get("y", 0))))
+	var cap = main.GOOD_STOCK_CAP
 	var target: Vector2i = Vector2i(-1, -1)
 	for cell in building_stock:
-		if get_building_stock(cell, good) < main.GOOD_STOCK_CAP:
+		if get_building_stock(cell, good) < cap:
 			target = cell
 			break
 	if target == Vector2i(-1, -1):
 		return 0
 	var cur: int = get_building_stock(target, good)
-	var moved: int = min(amount, main.GOOD_STOCK_CAP - cur)
+	var moved: int = min(amount, cap - cur)
 	if moved <= 0:
 		return 0
 	add_building_stock(target, good, moved)
@@ -206,13 +210,14 @@ func _process_businesses(delta: float) -> void:
 		business_timers[cell] = t
 
 func _run_business_cycle(cell: Vector2i, btype: String, def: Dictionary) -> bool:
+	var cap = main.GOOD_STOCK_CAP
 	var inputs: Dictionary = def.get("inputs", {})
 	var outputs: Dictionary = _business_outputs(def)
 	for good in outputs:
-		if get_building_stock(cell, good) + int(outputs[good]) > main.GOOD_STOCK_CAP:
+		if get_building_stock(cell, good) + int(outputs[good]) > cap:
 			return false
 	for good in inputs:
-		var need: int = main.GOOD_STOCK_CAP - get_building_stock(cell, good)
+		var need: int = cap - get_building_stock(cell, good)
 		if need > 0:
 			pull_stock(cell, good, need)
 	for good in inputs:
