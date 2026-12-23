@@ -3290,6 +3290,29 @@ func _init():
 	if t078_ok:
 		print("T-078 AC-1 PASS")
 
+	# T-082: goal clarity after tutorial.
+	var t082_ok: bool = true
+	if ui == null or instance == null:
+		t082_ok = false
+		failures.append("T-082: UI or instance missing")
+	else:
+		if ui.get("goal_panel") == null:
+			t082_ok = false
+			failures.append("T-082: goal panel missing")
+		if not instance.has_method("get_next_step"):
+			t082_ok = false
+			failures.append("T-082: get_next_step missing")
+		else:
+			var step: String = instance.get_next_step()
+			if step == "":
+				t082_ok = false
+				failures.append("T-082: next step empty")
+		if ui.get("lbl_next_step") == null and ui.get("lbl_next_action") == null:
+			t082_ok = false
+			failures.append("T-082: next step label missing")
+	if t082_ok:
+		print("T-082 AC-1 PASS")
+
 	if t080_ok:
 		print("T-080 AC-1 PASS")
 
