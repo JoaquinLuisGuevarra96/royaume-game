@@ -3272,6 +3272,24 @@ func _init():
 	if t077_ok:
 		print("T-077 AC-1 PASS")
 
+	# T-078: building info panel on hover.
+	var t078_ok: bool = true
+	if ui == null:
+		t078_ok = false
+		failures.append("T-078: UI missing")
+	else:
+		if ui.get("info_panel") == null and ui.get("context_panel") == null and ui.get("hover_panel") == null:
+			t078_ok = false
+			failures.append("T-078: info panel missing")
+		if ui.get("lbl_context_title") == null:
+			t078_ok = false
+			failures.append("T-078: context title missing")
+		if ui.get("lbl_context_info") == null:
+			t078_ok = false
+			failures.append("T-078: context info missing")
+	if t078_ok:
+		print("T-078 AC-1 PASS")
+
 	if t080_ok:
 		print("T-080 AC-1 PASS")
 
