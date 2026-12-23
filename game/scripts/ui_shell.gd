@@ -66,6 +66,12 @@ const INCOME_FLOAT_RISE := 36.0
 var _warning_markers: Dictionary = {}
 # T-075: micro view panel for the inn and its short note.
 var micro_panel: PanelContainer
+# T-076: contextual per-building action panel.
+var context_panel: PanelContainer
+var lbl_context_title: Label
+var lbl_context_info: Label
+var _last_ctx_cell: Vector2i = Vector2i(-999, -999)
+var _last_mouse_pos: Vector2 = Vector2(-999, -999)
 var lbl_micro_title: Label
 var lbl_micro_status: Label
 var lbl_micro_rooms: Label
@@ -547,6 +553,24 @@ func _ready() -> void:
 		micro_box.add_child(ml)
 	micro_box.add_child(btn_back_town)
 
+	# T-076: contextual per-building action panel (shown on hover).
+	context_panel = PanelContainer.new()
+	context_panel.name = "ContextPanel"
+	context_panel.offset_left = 8.0
+	context_panel.offset_top = 40.0
+	context_panel.offset_right = 214.0
+	context_panel.offset_bottom = 200.0
+	context_panel.visible = false
+	add_child(context_panel)
+	var ctx_box := VBoxContainer.new()
+	context_panel.add_child(ctx_box)
+	lbl_context_title = _make_label("")
+	lbl_context_title.name = "ContextTitle"
+	ctx_box.add_child(lbl_context_title)
+	lbl_context_info = _make_label("")
+	lbl_context_info.name = "ContextInfo"
+	ctx_box.add_child(lbl_context_info)
+
 	# T-075: short note when a building has nothing inside (or only the inn is ready).
 	lbl_micro_note = _make_label("")
 	lbl_micro_note.name = "MicroNote"
@@ -655,10 +679,10 @@ func get_hover_info(cell: Vector2i) -> String:
 	var btype: String = str(b[cell])
 	match btype:
 		"inn":
-			var lvl: int = _main.get_inn_level() if _main.has_method("get_inn_level") else 1
-			var rooms: int = _main.get_inn_rooms() if _main.has_method("get_inn_rooms") else 0
-			var occ: int = _main.get_inn_occupied() if _main.has_method("get_inn_occupied") else 0
-			var appeal: float = _main.get_inn_appeal() if _main.has_method("get_inn_appeal") else 1.0
+			var lvl: int = _main.get_inn_level_for(cell)
+			var rooms: int = _main.get_inn_rooms_for(cell)
+			var occ: int = _main.get_inn_occupied_for(cell)
+			var appeal: float = _main.get_inn_appeal_for(cell)
 			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f (stock: ale %d, food %d)" % [cell.x, cell.y, lvl, occ, rooms, appeal, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
 		"tavern":
 			var ti: int = int(_main.get_tavern_income()) if _main.has_method("get_tavern_income") else 0
@@ -818,9 +842,13 @@ func _update_micro_panel() -> void:
 		return
 	var cell: Vector2i = _main.get_micro_view_cell()
 	_set_text(lbl_micro_title, "Inn (%d,%d)" % [cell.x, cell.y])
-	_set_text(lbl_micro_status, "Level %d" % int(_main.get_inn_level()))
-	_set_text(lbl_micro_rooms, "Rooms: %d, occupied beds: %d" % [int(_main.get_inn_rooms()), int(_main.get_inn_occupied())])
-	_set_text(lbl_micro_appeal, "Appeal: %.1f" % float(_main.get_inn_appeal()))
+	var lvl76: int = _main.get_inn_level_for(cell)
+	var rooms76: int = _main.get_inn_rooms_for(cell)
+	var occ76: int = _main.get_inn_occupied_for(cell)
+	var appeal76: float = _main.get_inn_appeal_for(cell)
+	_set_text(lbl_micro_status, "Level %d" % lvl76)
+	_set_text(lbl_micro_rooms, "Rooms: %d, occupied beds: %d" % [rooms76, occ76])
+	_set_text(lbl_micro_appeal, "Appeal: %.1f" % appeal76)
 	_set_text(lbl_micro_stock, "Stock: ale %d, food %d" % [int(_main.get_building_stock(cell, "ale")), int(_main.get_building_stock(cell, "food"))])
 	_set_text(lbl_micro_income, "Income per visit: %d" % int(_main.get_income_per_visit()))
 	_set_text(lbl_micro_visitors, "Visitors: %d" % int(_main.get_inn_occupied()))
@@ -926,7 +954,7 @@ func _process(_delta: float) -> void:
 	var micro75: bool = _main.has_method("is_micro_view") and bool(_main.is_micro_view())
 	if micro_panel != null and micro_panel.visible != micro75:
 		micro_panel.visible = micro75
-	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build]:
+	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel]:
 		if macro_item75 != null and macro_item75.visible == micro75:
 			macro_item75.visible = not micro75
 	if micro75 and micro_panel != null:
@@ -960,6 +988,28 @@ func _process(_delta: float) -> void:
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
 		lbl_hover.visible = hover_text != "" and not budget_open and not help_open and not tech_open and not save_open and not micro75
+	# T-076: show contextual panel for the hovered building. (disabled)
+	if false and context_panel != null and _grid != null and _main != null and not micro75:
+		var mouse_pos: Vector2 = _main.get_viewport().get_mouse_position()
+		var ctx_cell: Vector2i
+		if mouse_pos != _last_mouse_pos:
+			_last_mouse_pos = mouse_pos
+			ctx_cell = _grid.screen_to_cell(mouse_pos)
+			_last_ctx_cell = ctx_cell
+		else:
+			ctx_cell = _last_ctx_cell
+		if _grid.buildings.has(ctx_cell):
+			var btype: String = str(_grid.buildings[ctx_cell])
+			if not context_panel.visible:
+				context_panel.visible = true
+			if lbl_context_title != null:
+				_set_text(lbl_context_title, btype.capitalize() + " (%d,%d)" % [ctx_cell.x, ctx_cell.y])
+			if lbl_context_info != null:
+				var info: String = get_hover_info(ctx_cell)
+				_set_text(lbl_context_info, info)
+		else:
+			if context_panel.visible:
+				context_panel.visible = false
 	# Tutorial hint: guided objectives (Phase 12, T-028).
 	if lbl_hint != null and _main != null and _main.has_method("get_tutorial_text"):
 		_set_text(lbl_hint, _main.get_tutorial_text())
