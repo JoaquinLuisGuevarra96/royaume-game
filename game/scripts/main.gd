@@ -37,6 +37,12 @@ var value_nature: float = 0.0
 var value_faith: float = 0.0
 
 var build_mode: String = ""
+# T-075: micro view (view inside the inn). The town grid stays the one source of truth.
+var micro_view_active: bool = false
+var micro_view_cell: Vector2i = Vector2i(-1, -1)
+var micro_note: String = ""
+# Cell under the mouse, used by Enter and the View inside action.
+var hover_cell: Vector2i = Vector2i(-1, -1)
 var total_income: int = 0
 var total_expenses: int = 0
 
@@ -243,10 +249,57 @@ func _get_time() -> Node:
 		time_sys = get_node_or_null("TimeSystem")
 	return time_sys
 
+func _get_camera() -> Node:
+	return get_node_or_null("Camera3D")
+
+# T-075: view inside the inn (T-062 slice 1). Only the inn has an interior.
+func is_micro_view() -> bool:
+	return micro_view_active
+
+func get_micro_view_cell() -> Vector2i:
+	return micro_view_cell
+
+func get_micro_note() -> String:
+	return micro_note
+
+func enter_micro_view(cell: Vector2i) -> bool:
+	var g = _get_grid()
+	if g == null or not ("buildings" in g):
+		return false
+	var buildings: Dictionary = g.buildings
+	if not buildings.has(cell) or str(buildings[cell]) != "inn":
+		micro_note = "Nothing to see inside"
+		return false
+	micro_note = ""
+	build_mode = ""
+	micro_view_active = true
+	micro_view_cell = cell
+	var cam = _get_camera()
+	if cam != null and cam.has_method("enter_micro"):
+		cam.enter_micro(cell)
+	return true
+
+func exit_micro_view() -> void:
+	if not micro_view_active:
+		return
+	micro_view_active = false
+	micro_view_cell = Vector2i(-1, -1)
+	var cam = _get_camera()
+	if cam != null and cam.has_method("exit_micro"):
+		cam.exit_micro()
+
+func view_inside_hovered() -> bool:
+	if micro_view_active:
+		return false
+	return enter_micro_view(hover_cell)
+
 func _unhandled_input(event: InputEvent) -> void:
 	var g = _get_grid()
 	var ts = _get_time()
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		# T-075: no building placement in the micro view.
+		if micro_view_active:
+			return
 		if g != null and g.has_method("screen_to_cell"):
 			var cell: Vector2i = g.screen_to_cell(get_viewport().get_mouse_position())
 			if build_mode != "" and g.has_method("place_building"):
@@ -263,20 +316,31 @@ func _unhandled_input(event: InputEvent) -> void:
 					ts.set_speed(2.0)
 				KEY_4:
 					ts.set_speed(4.0)
+				KEY_ENTER, KEY_KP_ENTER:
+					# T-075: Enter on the hovered building enters the inn micro view.
+					if not micro_view_active:
+						view_inside_hovered()
 				KEY_I:
-					build_mode = "inn"
+					if not micro_view_active:
+						build_mode = "inn"
 				KEY_V:
-					build_mode = "tavern"
+					if not micro_view_active:
+						build_mode = "tavern"
 				KEY_M:
-					build_mode = "market"
+					if not micro_view_active:
+						build_mode = "market"
 				KEY_H:
-					build_mode = "housing"
+					if not micro_view_active:
+						build_mode = "housing"
 				KEY_G:
-					build_mode = "farm"
+					if not micro_view_active:
+						build_mode = "farm"
 				KEY_L:
-					build_mode = "counting_house"
+					if not micro_view_active:
+						build_mode = "counting_house"
 				KEY_J:
-					build_mode = "courthouse"
+					if not micro_view_active:
+						build_mode = "courthouse"
 				KEY_U:
 					toggle_curfew()
 				KEY_O:
@@ -284,7 +348,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_S:
 					sell_produce(1)
 				KEY_ESCAPE:
-					build_mode = ""
+					# T-075: Escape returns to the town from the micro view;
+					# in the macro view it still cancels build mode.
+					if micro_view_active:
+						exit_micro_view()
+					else:
+						build_mode = ""
 
 func get_building_cost(btype: String) -> int:
 	match btype:
@@ -1470,6 +1539,10 @@ func start_research(tech_id: String) -> bool:
 	return true
 
 func _process(delta: float) -> void:
+	# T-075: track the cell under the mouse for Enter and View inside.
+	var g_hover = _get_grid()
+	if g_hover != null and g_hover.has_method("screen_to_cell"):
+		hover_cell = g_hover.screen_to_cell(get_viewport().get_mouse_position())
 	# Caravan supply runs with game time; paused or no TimeSystem = no supply.
 	var ts = _get_time()
 	if ts != null and not ts.paused:
@@ -1811,4 +1884,13 @@ func load_game(slot: int = -1) -> bool:
 		current_research = ""
 	research_hours_left = float(parsed.get("research_hours_left", 0.0))
 	current_slot = clampi(int(parsed.get("slot", slot)), 0, SAVE_SLOT_COUNT - 1)
+	# T-075 AC-5: a load always opens the macro view at the default camera.
+	if micro_view_active:
+		exit_micro_view()
+	micro_view_active = false
+	micro_view_cell = Vector2i(-1, -1)
+	micro_note = ""
+	var cam = _get_camera()
+	if cam != null and cam.has_method("reset_to_default"):
+		cam.reset_to_default()
 	return true
