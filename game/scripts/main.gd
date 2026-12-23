@@ -2,9 +2,11 @@ extends Node3D
 
 const SAVE_PATH := "user://save.json"
 const AUTOSAVE_INTERVAL := 120.0
+const SAVE_SLOT_COUNT := 3
 
 var current_slot: int = 0
 var autosave_timer: float = 0.0
+var last_load_error: String = ""
 
 var money: int = 100
 var population: int = 0
@@ -1549,6 +1551,32 @@ func _process(delta: float) -> void:
 		research_hours_left = 0.0
 		play_sfx("research")
 
+func get_save_slot_count() -> int:
+	return SAVE_SLOT_COUNT
+
+func get_slot_info(slot: int) -> Dictionary:
+	var info := {"exists": false, "valid": false, "day": 0, "money": 0, "population": 0}
+	if slot < 0 or slot >= SAVE_SLOT_COUNT:
+		return info
+	var path := _save_path(slot)
+	if not FileAccess.file_exists(path):
+		return info
+	info["exists"] = true
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return info
+	var txt := f.get_as_text()
+	f.close()
+	var json := JSON.new()
+	if json.parse(txt) != OK or not (json.data is Dictionary):
+		return info
+	var parsed: Dictionary = json.data
+	info["valid"] = true
+	info["day"] = int(parsed.get("time_day", 1))
+	info["money"] = int(parsed.get("money", 0))
+	info["population"] = int(parsed.get("population", 0))
+	return info
+
 func _save_path(slot: int) -> String:
 	return "user://save_%d.json" % slot
 
@@ -1627,21 +1655,27 @@ func save_game(slot: int = -1) -> bool:
 		return false
 	f.store_string(JSON.stringify(data))
 	f.close()
+	current_slot = slot
 	return true
 
 func load_game(slot: int = -1) -> bool:
+	last_load_error = ""
 	if slot < 0:
 		slot = current_slot
 	if not FileAccess.file_exists(_save_path(slot)):
+		last_load_error = "Slot %d is empty - no save to load." % (slot + 1)
 		return false
 	var f := FileAccess.open(_save_path(slot), FileAccess.READ)
 	if f == null:
+		last_load_error = "Slot %d could not be opened." % (slot + 1)
 		return false
 	var txt := f.get_as_text()
 	f.close()
-	var parsed = JSON.parse_string(txt)
-	if parsed == null or not (parsed is Dictionary):
+	var json := JSON.new()
+	if json.parse(txt) != OK or not (json.data is Dictionary):
+		last_load_error = "Slot %d is broken - the save file cannot be read." % (slot + 1)
 		return false
+	var parsed: Dictionary = json.data
 	var g = _get_grid()
 	if g != null and parsed.has("placed") and parsed["placed"] is Array:
 		g.load_placed_from_array(parsed["placed"])
@@ -1776,5 +1810,5 @@ func load_game(slot: int = -1) -> bool:
 	if current_research != "" and not TECHS.has(current_research):
 		current_research = ""
 	research_hours_left = float(parsed.get("research_hours_left", 0.0))
-	current_slot = int(parsed.get("slot", slot))
+	current_slot = clampi(int(parsed.get("slot", slot)), 0, SAVE_SLOT_COUNT - 1)
 	return true
