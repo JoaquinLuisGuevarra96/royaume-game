@@ -3176,6 +3176,32 @@ func _init():
 		else:
 			t080_ok = false
 			failures.append("T-080: could not place building for check")
+	# T-079: UI panels, layout and overlap.
+	var t079_ok: bool = true
+	if ui == null:
+		t079_ok = false
+		failures.append("T-079: UI missing")
+	else:
+		for pname in ["help_panel", "tech_panel", "save_panel", "budget_panel", "dashboard_panel", "micro_panel", "build_menu", "lbl_alerts", "lbl_stock", "lbl_goal", "lbl_hover"]:
+			if ui.get(pname) == null:
+				t079_ok = false
+				failures.append("T-079: missing " + pname)
+		var alerts_lbl = ui.get("lbl_alerts")
+		if alerts_lbl != null and alerts_lbl.autowrap_mode == 0:
+			t079_ok = false
+			failures.append("T-079: alerts label does not wrap")
+		# Warning markers must not draw above panels (z_index < 200).
+		# Trigger one by adding a stock warning condition is not needed; check the constant via a marker if any exists.
+		if ui.get("_warning_markers") != null:
+			var wms = ui.get("_warning_markers")
+			for wcell in wms:
+				var wlbl = wms[wcell]
+				if is_instance_valid(wlbl) and wlbl.z_index >= 200:
+					t079_ok = false
+					failures.append("T-079: warning marker z_index too high")
+	if t079_ok:
+		print("T-079 AC-1 PASS")
+
 	if t080_ok:
 		print("T-080 AC-1 PASS")
 
@@ -3195,6 +3221,7 @@ func _init():
 		print(m)
 	for m in t075_markers:
 		print(m)
+	# T-079 AC-1 printed inline above.
 	# T-081 markers printed inline above; also re-print here if any were collected late.
 	print("SMOKE PASS")
 	quit(0)

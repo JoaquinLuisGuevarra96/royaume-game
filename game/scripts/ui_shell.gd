@@ -131,12 +131,16 @@ func _ready() -> void:
 		top_bar.add_child(l)
 	add_child(lbl_goal)
 
-	# T-047: stock display for each good (below the top bar, right of the sidebar).
+	# T-047: stock display for each good (below the top bar).
+	# T-079: keep it clear of the centered goal label.
 	lbl_stock = _make_label("Stock: ale 0, food 0, grain 0")
+	lbl_stock.anchor_left = 0.5
+	lbl_stock.anchor_right = 0.5
 	lbl_stock.offset_top = 32.0
 	lbl_stock.offset_bottom = 52.0
-	lbl_stock.offset_left = 220.0
-	lbl_stock.offset_right = 432.0
+	lbl_stock.offset_left = 140.0
+	lbl_stock.offset_right = 400.0
+	lbl_stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(lbl_stock)
 
 	# Budget view: toggled with B (D-008).
@@ -168,8 +172,15 @@ func _ready() -> void:
 	tech_panel.offset_bottom = 600.0
 	tech_panel.visible = false
 	add_child(tech_panel)
+	# T-079: scroll the tech list so all 20 rows fit.
+	var tech_scroll := ScrollContainer.new()
+	tech_scroll.name = "TechScroll"
+	tech_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tech_panel.add_child(tech_scroll)
 	var tech_box := VBoxContainer.new()
-	tech_panel.add_child(tech_box)
+	tech_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_scroll.add_child(tech_box)
 	tech_box.add_child(_make_label("Techs (T)"))
 	for tech_id in _main.get_techs().keys():
 		var row := HBoxContainer.new()
@@ -495,6 +506,9 @@ func _ready() -> void:
 	lbl_alerts.offset_bottom = 0.0
 	lbl_alerts.offset_left = 8.0
 	lbl_alerts.custom_minimum_size = Vector2(400, 0)
+	# T-079: wrap alerts so they stay on screen.
+	lbl_alerts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_alerts.clip_text = true
 	add_child(lbl_alerts)
 
 	# T-075: micro view panel for the inn. Shown instead of the macro panels.
@@ -557,19 +571,29 @@ func toggle_help() -> void:
 		help_panel.visible = help_open
 	if lbl_help != null:
 		lbl_help.text = get_help_text()
-	# T-048 review: Help and Save/Load share the same corner, so only one stays open.
-	if help_open and save_panel != null:
+	# T-079: opening one panel closes the others that share its space.
+	if help_open:
+		for other in [save_panel, tech_panel, budget_panel, dashboard_panel]:
+			if other != null:
+				other.visible = false
 		save_open = false
-		save_panel.visible = false
+		tech_open = false
+		budget_open = false
+		dashboard_open = false
 
 func toggle_save_panel() -> void:
 	save_open = not save_open
 	if save_panel != null:
 		save_panel.visible = save_open
 	if save_open:
-		if help_panel != null:
-			help_open = false
-			help_panel.visible = false
+		# T-079: close the other panels that share the space.
+		for other in [help_panel, tech_panel, budget_panel, dashboard_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		tech_open = false
+		budget_open = false
+		dashboard_open = false
 		_refresh_save_panel()
 
 func _refresh_save_panel() -> void:
@@ -663,11 +687,31 @@ func get_alert_text() -> String:
 
 func toggle_budget() -> void:
 	budget_open = not budget_open
-	budget_panel.visible = budget_open
+	if budget_panel != null:
+		budget_panel.visible = budget_open
+	if budget_open:
+		# T-079: close the other panels that share the space.
+		for other in [help_panel, save_panel, tech_panel, dashboard_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		tech_open = false
+		dashboard_open = false
 
 func toggle_tech() -> void:
 	tech_open = not tech_open
-	tech_panel.visible = tech_open
+	if tech_panel != null:
+		tech_panel.visible = tech_open
+	if tech_open:
+		# T-079: close the other panels that share the space.
+		for other in [help_panel, save_panel, budget_panel, dashboard_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		budget_open = false
+		dashboard_open = false
 
 func toggle_debug() -> void:
 	if _main != null and _main.has_method("toggle_debug"):
@@ -679,6 +723,15 @@ func toggle_dashboard() -> void:
 	dashboard_open = not dashboard_open
 	if dashboard_panel != null:
 		dashboard_panel.visible = dashboard_open
+	if dashboard_open:
+		# T-079: close the other panels that share the space.
+		for other in [help_panel, save_panel, tech_panel, budget_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		tech_open = false
+		budget_open = false
 
 func toggle_god() -> void:
 	if _main != null and _main.has_method("toggle_god"):
@@ -701,6 +754,9 @@ func _tech_status(tech_id: String, tech: Dictionary) -> String:
 	return "Available"
 
 func _unhandled_input(event: InputEvent) -> void:
+	# T-079: in the micro view, macro panels must not open over the MicroPanel.
+	if _main != null and _main.has_method("is_micro_view") and bool(_main.is_micro_view()):
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_B:
 			toggle_budget()
@@ -821,7 +877,7 @@ func _update_warning_markers() -> void:
 			ls.outline_color = Color(0.0, 0.0, 0.0, 1.0)
 			lbl.label_settings = ls
 			lbl.custom_minimum_size = Vector2(32, 32)
-			lbl.z_index = 200
+			lbl.z_index = 50
 			add_child(lbl)
 			_warning_markers[cell] = lbl
 		var lbl: Label = _warning_markers[cell]
@@ -903,7 +959,7 @@ func _process(_delta: float) -> void:
 			if is_instance_valid(m) and m.has_meta("reason"):
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
-		lbl_hover.visible = hover_text != "" and not budget_open and not micro75
+		lbl_hover.visible = hover_text != "" and not budget_open and not help_open and not tech_open and not save_open and not micro75
 	# Tutorial hint: guided objectives (Phase 12, T-028).
 	if lbl_hint != null and _main != null and _main.has_method("get_tutorial_text"):
 		_set_text(lbl_hint, _main.get_tutorial_text())
