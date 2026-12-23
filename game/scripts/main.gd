@@ -246,12 +246,21 @@ func _ready() -> void:
 		music_player.play()
 
 func _exit_tree() -> void:
+	var has_audio := audio_player != null or music_player != null
 	if audio_player != null:
 		audio_player.stop()
 		audio_player.stream = null
 	if music_player != null:
 		music_player.stop()
 		music_player.stream = null
+	if has_audio:
+		OS.delay_msec(100)
+	if audio_player != null:
+		audio_player.free()
+		audio_player = null
+	if music_player != null:
+		music_player.free()
+		music_player = null
 
 func _get_grid() -> Node:
 	if grid == null:
@@ -740,7 +749,7 @@ func get_market_count() -> int:
 func _refresh_building_counts() -> void:
 	cached_counting_houses = 0
 	cached_courthouses = 0
-	var buildings: Dictionary = _get_buildings_ref()
+	var buildings: Dictionary = economy._get_buildings_ref()
 	for cell in buildings:
 		var bt: String = str(buildings[cell])
 		if bt == "counting_house":
@@ -928,9 +937,6 @@ func get_farm_count() -> int:
 func get_farm_stock_total() -> int:
 	return economy.get_farm_stock_total()
 
-func _ensure_building_stock(cell: Vector2i) -> Dictionary:
-	return economy._ensure_building_stock(cell)
-
 func get_building_stock(cell: Vector2i, good: String) -> int:
 	return economy.get_building_stock(cell, good)
 
@@ -939,15 +945,6 @@ func add_building_stock(cell: Vector2i, good: String, amount: int) -> int:
 
 func take_building_stock(cell: Vector2i, good: String, amount: int) -> int:
 	return economy.take_building_stock(cell, good, amount)
-
-func get_total_stock(good: String) -> int:
-	return economy.get_total_stock(good)
-
-func find_nearest_with_stock(cell: Vector2i, good: String) -> Vector2i:
-	return economy.find_nearest_with_stock(cell, good)
-
-func pull_stock(to_cell: Vector2i, good: String, amount: int) -> int:
-	return economy.pull_stock(to_cell, good, amount)
 
 func get_good_stock(good: String) -> int:
 	return economy.get_good_stock(good)
@@ -961,23 +958,8 @@ func take_good(good: String, amount: int) -> int:
 func get_business_def(btype: String) -> Dictionary:
 	return economy.get_business_def(btype)
 
-func _business_timers_array() -> Array:
-	return economy._business_timers_array()
-
-func _building_stock_save() -> Array:
-	return economy._building_stock_save()
-
-func _load_building_stock(arr: Array) -> void:
-	economy._load_building_stock(arr)
-
 func _get_buildings_ref() -> Dictionary:
 	return economy._get_buildings_ref()
-
-func _process_businesses(delta: float) -> void:
-	economy._process_businesses(delta)
-
-func _run_business_cycle(cell: Vector2i, btype: String, def: Dictionary) -> bool:
-	return economy._run_business_cycle(cell, btype, def)
 
 func get_farm_amount() -> int:
 	var amount: int = 5

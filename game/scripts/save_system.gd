@@ -47,8 +47,8 @@ func save_game(slot: int = -1) -> bool:
 		"buildings": buildings_arr,
 		"inn_states": inn_states_arr,
 		"worker_assignments": assignments_arr,
-		"building_stock": main._building_stock_save(),
-		"business_timers": main._business_timers_array(),
+		"building_stock": main.economy._building_stock_save(),
+		"business_timers": main.economy._business_timers_array(),
 		"market_ale_stock": main.market_ale_stock,
 		"market_food_stock": main.market_food_stock,
 		"tax_timer": main.tax_timer,
@@ -132,7 +132,7 @@ func load_game(slot: int = -1) -> bool:
 				"occupied": clampi(int(e.get("occupied", 0)), 0, main.INN_MAX_ROOMS),
 			}
 	if parsed.has("building_stock") and parsed["building_stock"] is Array:
-		main._load_building_stock(parsed["building_stock"])
+		main.economy._load_building_stock(parsed["building_stock"])
 	else:
 		var tg: Dictionary = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
 		if parsed.has("town_goods") and parsed["town_goods"] is Dictionary:

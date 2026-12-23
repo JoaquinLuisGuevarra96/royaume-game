@@ -28,6 +28,7 @@ const VALUE_OPPOSITES := {
 }
 const VALUE_NAMES := ["military", "wealth", "science", "culture", "nature", "faith"]
 const VALUE_OPPOSITE_PAIRS := [["military", "culture"], ["wealth", "nature"], ["science", "faith"]]
+const VALUE_COMPLEMENT_PAIRS := [["military", "wealth"], ["military", "faith"], ["wealth", "science"], ["science", "culture"], ["culture", "nature"], ["nature", "faith"]]
 
 func get_values() -> Dictionary:
 	return {
@@ -74,11 +75,9 @@ func get_value_harmony() -> float:
 		harmony += get_value(n) * 0.1
 	# Complement boost: both members of a pair at or above 50.
 	var complement_boost: float = 0.0
-	for n in VALUE_NAMES:
-		for c in get_value_complements(n):
-			if get_value(n) >= 50.0 and get_value(c) >= 50.0:
-				complement_boost += 5.0
-	complement_boost = complement_boost / 2.0
+	for pair in VALUE_COMPLEMENT_PAIRS:
+		if get_value(str(pair[0])) >= 50.0 and get_value(str(pair[1])) >= 50.0:
+			complement_boost += 5.0
 	harmony += complement_boost
 	# Opposite penalty: threshold-gated inverse when the gap exceeds 30.
 	var opposite_penalty: float = 0.0
