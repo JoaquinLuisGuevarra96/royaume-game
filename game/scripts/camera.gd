@@ -16,17 +16,11 @@ const MIN_PITCH_DEG := 30.0
 const MAX_PITCH_DEG := 60.0
 # DST keeps FOV fixed; zoom comes from distance and pitch, not from FOV.
 const FOV_DEG := 35.0
-# Map bounds (24 x 16 cells of 64), so focus stays on the map.
-const MAP_MIN := Vector2(0.0, 0.0)
-const MAP_MAX := Vector2(1536.0, 1024.0)
-
 var _yaw := 0.0
 var _pivot := DEFAULT_PIVOT
 var _zoom_start := 700.0
 var _zoom_target := 700.0
 var _zoom_elapsed := 0.0
-var _focus_start := DEFAULT_PIVOT
-var _focus_target := DEFAULT_PIVOT
 var _zooming := false
 
 func _ready() -> void:
@@ -59,33 +53,13 @@ func _ease_out_cubic(t: float) -> float:
 
 # A wheel notch sets a new zoom target. The view eases to it in _process.
 # Each notch changes the view size by the same ratio (exponential).
+# Zoom stays centered on the pivot (the screen center ground point), not on
+# the mouse cursor, so the view never drifts while zooming.
 func _zoom_by(direction: float) -> void:
 	_zoom_target = clampf(_zoom_target * pow(ZOOM_IN_FACTOR, direction), ZOOM_MIN, ZOOM_MAX)
 	_zoom_start = size
 	_zoom_elapsed = 0.0
-	# Focus eases toward the ground point under the cursor, so the zoom
-	# is centered on what the player looks at.
-	_focus_start = _pivot
-	_focus_target = _clamp_to_map(_cursor_ground_point())
 	_zooming = true
-
-# Ground point (y = 0 plane) under a screen position.
-func _ground_point_at(screen_pos: Vector2) -> Vector3:
-	var from := project_ray_origin(screen_pos)
-	var dir := project_ray_normal(screen_pos)
-	if absf(dir.y) < 0.0001:
-		return _pivot
-	var hit := from + dir * (-from.y / dir.y)
-	return Vector3(hit.x, 0.0, hit.z)
-
-func _cursor_ground_point() -> Vector3:
-	var vp := get_viewport()
-	if vp == null:
-		return _pivot
-	return _ground_point_at(vp.get_mouse_position())
-
-func _clamp_to_map(p: Vector3) -> Vector3:
-	return Vector3(clampf(p.x, MAP_MIN.x, MAP_MAX.x), 0.0, clampf(p.z, MAP_MIN.y, MAP_MAX.y))
 
 # Pitch from zoom distance: 30 degrees at min zoom, 60 degrees at max zoom,
 # linear in between. It follows the eased zoom size, so it moves smoothly.
@@ -115,16 +89,12 @@ func _process(delta: float) -> void:
 		var basis := Basis(Vector3.UP, _yaw)
 		var pan := basis * dir.normalized() * PAN_SPEED * delta
 		_pivot += pan
-		if _zooming:
-			_focus_start += pan
-			_focus_target += pan
 		moved = true
 	if _zooming:
 		_zoom_elapsed += delta
 		var t := clampf(_zoom_elapsed / ZOOM_DURATION, 0.0, 1.0)
 		var e := _ease_out_cubic(t)
 		size = lerpf(_zoom_start, _zoom_target, e)
-		_pivot = _focus_start.lerp(_focus_target, e)
 		moved = true
 		if t >= 1.0:
 			_zooming = false

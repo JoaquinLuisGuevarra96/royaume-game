@@ -1862,6 +1862,7 @@ func _init():
 	var t059_markers: Array = []
 	var t060_markers: Array = []
 	var t048_markers: Array = []
+	var t074_markers: Array = []
 	if grid != null and passerbys != null and ui != null and passerbys.has_method("spawn_one"):
 		var t057_fail_start: int = failures.size()
 		var t057_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
@@ -2711,18 +2712,43 @@ func _init():
 			failures.append("camera zoom is not ease-out (size %f)" % cam3.size)
 		if cam3.position.y >= pos_before_z.y:
 			failures.append("camera did not get lower when zooming in")
-		var focus_target_z: Vector3 = cam3.get("_focus_target")
-		var pivot_mid_z: Vector3 = cam3.get("_pivot")
-		if pivot_before_z.distance_to(focus_target_z) > 10.0:
-			if pivot_mid_z.distance_to(pivot_before_z) < 0.01:
-				failures.append("camera focus did not move toward the cursor")
-			if pivot_mid_z.distance_to(focus_target_z) < 0.01:
-				failures.append("camera focus jumped to the cursor instead of easing")
+		# T-074 AC-1: zoom stays centered on the pivot; it never drifts toward the cursor.
+		var t074_fail_start: int = failures.size()
+		if cam3.get("_pivot") != pivot_before_z:
+			failures.append("T-074 zoom moved the pivot toward the cursor")
 		cam3._process(0.5)
 		if absf(cam3.size - target_z2) > 0.001:
 			failures.append("camera zoom did not reach its target")
-		if pivot_before_z.distance_to(focus_target_z) > 10.0 and cam3.get("_pivot").distance_to(focus_target_z) > 0.01:
-			failures.append("camera focus did not settle on the cursor point")
+		if cam3.get("_pivot") != pivot_before_z:
+			failures.append("T-074 zoom moved the pivot while easing")
+		# Wheel down and the +/- keys also keep the pivot fixed.
+		var wheel_down := InputEventMouseButton.new()
+		wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		wheel_down.pressed = true
+		cam3._unhandled_input(wheel_down)
+		if cam3.get("_pivot") != pivot_before_z:
+			failures.append("T-074 wheel down moved the pivot before easing")
+		cam3._process(0.11)
+		if cam3.get("_pivot") != pivot_before_z:
+			failures.append("T-074 wheel down moved the pivot while easing")
+		cam3._process(0.5)
+		var key_plus := InputEventKey.new()
+		key_plus.keycode = KEY_EQUAL
+		key_plus.pressed = true
+		cam3._unhandled_input(key_plus)
+		cam3._process(0.11)
+		if cam3.get("_pivot") != pivot_before_z:
+			failures.append("T-074 plus key moved the pivot while easing")
+		cam3._process(0.5)
+		var key_minus := InputEventKey.new()
+		key_minus.keycode = KEY_MINUS
+		key_minus.pressed = true
+		cam3._unhandled_input(key_minus)
+		cam3._process(0.5)
+		if cam3.get("_pivot") != pivot_before_z:
+			failures.append("T-074 minus key moved the pivot")
+		if failures.size() == t074_fail_start:
+			t074_markers.append("T-074 AC-1 PASS")
 		# Reset the camera for the next checks.
 		cam3.set("_zooming", false)
 		cam3.set("_zoom_target", size_before)
@@ -2756,6 +2782,8 @@ func _init():
 	for m in t060_markers:
 		print(m)
 	for m in t048_markers:
+		print(m)
+	for m in t074_markers:
 		print(m)
 	print("SMOKE PASS")
 	quit(0)
