@@ -81,6 +81,8 @@ var lbl_context_title: Label
 var lbl_context_info: Label
 var lbl_info_hint: Label
 var _last_ctx_cell: Vector2i = Vector2i(-999, -999)
+var _last_hover_cell: Vector2i = Vector2i(-999, -999)
+var _last_hover_mouse_pos: Vector2 = Vector2(-999, -999)
 var _last_mouse_pos: Vector2 = Vector2(-999, -999)
 var lbl_micro_title: Label
 var lbl_micro_status: Label
@@ -734,17 +736,17 @@ func get_hover_info(cell: Vector2i) -> String:
 			var rooms: int = _main.get_inn_rooms_for(cell)
 			var occ: int = _main.get_inn_occupied_for(cell)
 			var appeal: float = _main.get_inn_appeal_for(cell)
-			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f (stock: ale %d, food %d)" % [cell.x, cell.y, lvl, occ, rooms, appeal, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
+			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f (stock: ale %d, food %d)" % [cell.x, cell.y, lvl, occ, rooms, appeal, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food")]
 		"tavern":
 			var ti: int = int(_main.get_tavern_income()) if _main.has_method("get_tavern_income") else 0
-			return "Tavern (%d,%d) - sells ale; a visit pays %d (stock: ale %d, food %d)" % [cell.x, cell.y, ti, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
+			return "Tavern (%d,%d) - sells ale; a visit pays %d (stock: ale %d, food %d)" % [cell.x, cell.y, ti, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food")]
 		"market":
 			var mi: int = int(_main.get_market_income()) if _main.has_method("get_market_income") else 0
-			return "Market (%d,%d) - sells goods; a visit pays %d (stock: ale %d, food %d, grain %d)" % [cell.x, cell.y, mi, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food"), _main.get_building_stock(cell, "grain")]
+			return "Market (%d,%d) - sells goods; a visit pays %d (stock: ale %d, food %d, grain %d)" % [cell.x, cell.y, mi, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food"), _main.economy.get_building_stock(cell, "grain")]
 		"housing":
 			return "Housing (%d,%d) - homes for residents" % [cell.x, cell.y]
 		"farm":
-			return "Farm (%d,%d) - grows grain (stock: grain %d)" % [cell.x, cell.y, _main.get_building_stock(cell, "grain")]
+			return "Farm (%d,%d) - grows grain (stock: grain %d)" % [cell.x, cell.y, _main.economy.get_building_stock(cell, "grain")]
 		"counting_house":
 			return "Counting House (%d,%d) - collects taxes" % [cell.x, cell.y]
 		"courthouse":
@@ -752,7 +754,7 @@ func get_hover_info(cell: Vector2i) -> String:
 		"town_hall":
 			return "Town Hall (%d,%d) - town center" % [cell.x, cell.y]
 		"brewery":
-			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)" % [cell.x, cell.y, _main.get_building_stock(cell, "grain"), _main.get_building_stock(cell, "ale")]
+			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)" % [cell.x, cell.y, _main.economy.get_building_stock(cell, "grain"), _main.economy.get_building_stock(cell, "ale")]
 	return "%s (%d,%d)" % [btype.capitalize(), cell.x, cell.y]
 
 func get_alert_text() -> String:
@@ -900,7 +902,7 @@ func _update_micro_panel() -> void:
 	_set_text(lbl_micro_status, "Level %d" % lvl76)
 	_set_text(lbl_micro_rooms, "Rooms: %d, occupied beds: %d" % [rooms76, occ76])
 	_set_text(lbl_micro_appeal, "Appeal: %.1f" % appeal76)
-	_set_text(lbl_micro_stock, "Stock: ale %d, food %d" % [int(_main.get_building_stock(cell, "ale")), int(_main.get_building_stock(cell, "food"))])
+	_set_text(lbl_micro_stock, "Stock: ale %d, food %d" % [int(_main.economy.get_building_stock(cell, "ale")), int(_main.economy.get_building_stock(cell, "food"))])
 	_set_text(lbl_micro_income, "Income per visit: %d" % int(_main.get_income_per_visit()))
 	_set_text(lbl_micro_visitors, "Visitors: %d" % int(_main.get_inn_occupied()))
 
@@ -926,19 +928,19 @@ func _update_warning_markers() -> void:
 		var btype: String = str(buildings[cell])
 		var reason: String = ""
 		# Input empty warnings.
-		if btype == "brewery" and _main.get_building_stock(cell, "grain") <= 0:
+		if btype == "brewery" and _main.economy.get_building_stock(cell, "grain") <= 0:
 			reason = "low grain stock"
-		elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "ale") <= 0:
+		elif (btype == "inn" or btype == "tavern") and _main.economy.get_building_stock(cell, "ale") <= 0:
 			reason = "low ale stock"
-		elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "food") <= 0:
+		elif (btype == "inn" or btype == "tavern") and _main.economy.get_building_stock(cell, "food") <= 0:
 			reason = "low food stock"
 		# Output full warnings.
 		if reason == "":
-			if btype == "farm" and _main.get_building_stock(cell, "grain") >= _main.GOOD_STOCK_CAP:
+			if btype == "farm" and _main.economy.get_building_stock(cell, "grain") >= _main.GOOD_STOCK_CAP:
 				reason = "grain storage full"
-			elif btype == "brewery" and _main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP:
+			elif btype == "brewery" and _main.economy.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP:
 				reason = "ale storage full"
-			elif (btype == "inn" or btype == "tavern") and (_main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP or _main.get_building_stock(cell, "food") >= _main.GOOD_STOCK_CAP):
+			elif (btype == "inn" or btype == "tavern") and (_main.economy.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP or _main.economy.get_building_stock(cell, "food") >= _main.GOOD_STOCK_CAP):
 				reason = "storage full"
 		if reason != "":
 			targets[cell] = reason
@@ -1035,7 +1037,14 @@ func _process(_delta: float) -> void:
 	# T-060: hover info for the building under the mouse.
 	# T-064: hide hover while the budget panel is open to avoid overlap.
 	if lbl_hover != null and _grid != null and _main != null:
-		var hover_cell: Vector2i = _grid.screen_to_cell(_main.get_viewport().get_mouse_position())
+		var _mouse_pos_h: Vector2 = _main.get_viewport().get_mouse_position()
+		var hover_cell: Vector2i
+		if _mouse_pos_h == _last_hover_mouse_pos:
+			hover_cell = _last_hover_cell
+		else:
+			_last_hover_mouse_pos = _mouse_pos_h
+			hover_cell = _grid.screen_to_cell(_mouse_pos_h)
+			_last_hover_cell = hover_cell
 		var hover_text: String = get_hover_info(hover_cell)
 		if _warning_markers.has(hover_cell):
 			var m: Label = _warning_markers[hover_cell]
@@ -1166,15 +1175,22 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_dash_pop, "Population: %d" % _main.population)
 		if lbl_dash_spawn != null and _main.has_method("get_spawn_interval"):
 			_set_text(lbl_dash_spawn, "Spawn: %.1fs (%s, %s)" % [_main.get_spawn_interval(), _main.get_weather(), ("day" if (_main.time_sys != null and _main.time_sys.hour >= 6.0 and _main.time_sys.hour < 18.0) else "night")])
+	var _s_ale: int = 0
+	var _s_food: int = 0
+	var _s_grain: int = 0
+	if _main != null:
+		_s_ale = _main.economy.get_good_stock("ale")
+		_s_food = _main.economy.get_good_stock("food")
+		_s_grain = _main.economy.get_good_stock("grain")
 	if lbl_stock != null and _main != null:
-		_set_text(lbl_stock, "Total stock: ale %d, food %d, grain %d" % [_main.get_good_stock("ale"), _main.get_good_stock("food"), _main.get_good_stock("grain")])
+		_set_text(lbl_stock, "Total stock: ale %d, food %d, grain %d" % [_s_ale, _s_food, _s_grain])
 	if lbl_alerts != null and _main != null:
 		var alerts: Array = []
-		if _main.get_good_stock("ale") <= 0:
+		if _s_ale <= 0:
 			alerts.append("Low ale")
-		if _main.get_good_stock("food") + _main.get_good_stock("grain") <= 0:
+		if _s_food + _s_grain <= 0:
 			alerts.append("Low food")
-		if _main.get_good_stock("grain") <= 0:
+		if _s_grain <= 0:
 			alerts.append("Low grain")
 		if _main.money < 20:
 			alerts.append("Low money")

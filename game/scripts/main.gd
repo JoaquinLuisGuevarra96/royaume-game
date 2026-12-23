@@ -31,12 +31,27 @@ var resident_needs_food: int = 0
 var resident_needs_drink: int = 0
 
 # Values system (T-036, hexagonal). Town-level scores (0..100) for six axes.
-var value_military: float = 0.0
-var value_wealth: float = 0.0
-var value_science: float = 0.0
-var value_culture: float = 0.0
-var value_nature: float = 0.0
-var value_faith: float = 0.0
+var values: ValuesSystem = ValuesSystem.new()
+
+# Backward-compatible facades for the values system (single source of truth: values).
+var value_military: float:
+	get: return values.value_military
+	set(v): values.value_military = v
+var value_wealth: float:
+	get: return values.value_wealth
+	set(v): values.value_wealth = v
+var value_science: float:
+	get: return values.value_science
+	set(v): values.value_science = v
+var value_culture: float:
+	get: return values.value_culture
+	set(v): values.value_culture = v
+var value_nature: float:
+	get: return values.value_nature
+	set(v): values.value_nature = v
+var value_faith: float:
+	get: return values.value_faith
+	set(v): values.value_faith = v
 
 var build_mode: String = ""
 # T-075: micro view (view inside the inn). The town grid stays the one source of truth.
@@ -50,26 +65,6 @@ var total_expenses: int = 0
 
 const INCOME_PER_VISIT := 10
 
-# Values system (T-036, hexagonal). Complement pairs (adjacent, mutual boosters) and
-# opposite pairs (across the hex, threshold-gated inverses).
-const VALUE_COMPLEMENTS := {
-	"military": ["wealth", "faith"],
-	"wealth": ["military", "science"],
-	"science": ["wealth", "culture"],
-	"culture": ["science", "nature"],
-	"nature": ["culture", "faith"],
-	"faith": ["nature", "military"],
-}
-const VALUE_OPPOSITES := {
-	"military": "culture",
-	"wealth": "nature",
-	"science": "faith",
-	"culture": "military",
-	"nature": "wealth",
-	"faith": "science",
-}
-const VALUE_NAMES := ["military", "wealth", "science", "culture", "nature", "faith"]
-const VALUE_OPPOSITE_PAIRS := [["military", "culture"], ["wealth", "nature"], ["science", "faith"]]
 const INN_COST := 50
 const TAVERN_COST := 100
 const TAVERN_INCOME := 20
@@ -141,9 +136,16 @@ const CARAVAN_VISIT_DURATION := 15.0
 const MARKET_DAY_INTERVAL := 7
 const MARKET_DAY_STALL_FEE := 10
 
-# Per-building stock (T-065): cell (Vector2i) -> {good: int}.
-var building_stock: Dictionary = {}
-var business_timers: Dictionary = {}  # Vector2i (business cell) -> float
+# Per-building stock (T-065): cell (Vector2i) -> {good: int}. Owned by Economy; facades below.
+var economy: Economy = Economy.new()
+var save_system: SaveSystem = SaveSystem.new()
+
+var building_stock: Dictionary:
+	get: return economy.building_stock
+	set(v): economy.building_stock = v
+var business_timers: Dictionary:
+	get: return economy.business_timers
+	set(v): economy.business_timers = v
 var market_ale_stock: int = 0
 var market_food_stock: int = 0
 var worker_assignments: Dictionary = {}  # Vector2i -> int (assigned workers per business building)
@@ -229,17 +231,33 @@ var tutorial_skipped: bool = false
 var weather: String = "clear"
 
 func _ready() -> void:
+	economy.main = self
+	save_system.main = self
 	grid = get_node_or_null("GridMap")
 	time_sys = get_node_or_null("TimeSystem")
 	audio_player = AudioStreamPlayer.new()
 	add_child(audio_player)
 	audio_player.volume_db = 0.0
+	audio_player.tree_exiting.connect(audio_player.stop)
 	music_player = AudioStreamPlayer.new()
 	add_child(music_player)
 	music_player.stream = _make_music()
 	music_player.volume_db = MUSIC_VOLUME_DB
+	music_player.tree_exiting.connect(music_player.stop)
 	if audio_enabled:
 		music_player.play()
+
+func _exit_tree() -> void:
+	if audio_player != null:
+		audio_player.stop()
+		audio_player.stream = null
+		audio_player.free()
+		audio_player = null
+	if music_player != null:
+		music_player.stop()
+		music_player.stream = null
+		music_player.free()
+		music_player = null
 
 func _get_grid() -> Node:
 	if grid == null:
@@ -728,7 +746,7 @@ func get_market_count() -> int:
 func _refresh_building_counts() -> void:
 	cached_counting_houses = 0
 	cached_courthouses = 0
-	var buildings: Dictionary = _get_buildings_ref()
+	var buildings: Dictionary = economy._get_buildings_ref()
 	for cell in buildings:
 		var bt: String = str(buildings[cell])
 		if bt == "counting_house":
@@ -914,228 +932,31 @@ func get_farm_count() -> int:
 	return n
 
 func get_farm_stock_total() -> int:
-	return get_good_stock("grain")
-
-# Per-building stock helpers (T-065).
-func _ensure_building_stock(cell: Vector2i) -> Dictionary:
-	if not building_stock.has(cell):
-		building_stock[cell] = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
-	return building_stock[cell]
+	return economy.get_farm_stock_total()
 
 func get_building_stock(cell: Vector2i, good: String) -> int:
-	if not building_stock.has(cell):
-		return 0
-	var s: Dictionary = building_stock[cell]
-	return int(s.get(good, 0))
+	return economy.get_building_stock(cell, good)
 
 func add_building_stock(cell: Vector2i, good: String, amount: int) -> int:
-	if not GOODS.has(good) or amount <= 0:
-		return 0
-	var s: Dictionary = _ensure_building_stock(cell)
-	var cur: int = int(s.get(good, 0))
-	var moved: int = min(amount, GOOD_STOCK_CAP - cur)
-	if moved <= 0:
-		return 0
-	s[good] = cur + moved
-	return moved
+	return economy.add_building_stock(cell, good, amount)
 
 func take_building_stock(cell: Vector2i, good: String, amount: int) -> int:
-	if not GOODS.has(good) or amount <= 0:
-		return 0
-	if not building_stock.has(cell):
-		return 0
-	var s: Dictionary = building_stock[cell]
-	var cur: int = int(s.get(good, 0))
-	var moved: int = min(amount, cur)
-	if moved <= 0:
-		return 0
-	s[good] = cur - moved
-	return moved
+	return economy.take_building_stock(cell, good, amount)
 
-func get_total_stock(good: String) -> int:
-	var total: int = 0
-	for cell in building_stock:
-		var s: Dictionary = building_stock[cell]
-		total += int(s.get(good, 0))
-	return total
-
-func find_nearest_with_stock(cell: Vector2i, good: String) -> Vector2i:
-	var best: Vector2i = Vector2i(-1, -1)
-	var best_dist: float = 1e9
-	for other in building_stock:
-		if other == cell:
-			continue
-		if get_building_stock(other, good) <= 0:
-			continue
-		var d: float = Vector2(cell).distance_to(Vector2(other))
-		if d < best_dist:
-			best_dist = d
-			best = other
-	return best
-
-func pull_stock(to_cell: Vector2i, good: String, amount: int) -> int:
-	if amount <= 0:
-		return 0
-	var source: Vector2i = find_nearest_with_stock(to_cell, good)
-	if source != Vector2i(-1, -1):
-		var avail: int = get_building_stock(source, good)
-		var want: int = min(amount, avail)
-		var moved: int = take_building_stock(source, good, want)
-		if moved > 0:
-			add_building_stock(to_cell, good, moved)
-		return moved
-	return 0
-
-# Per-building stock aggregate (T-065): sum of all building stocks.
 func get_good_stock(good: String) -> int:
-	if not GOODS.has(good):
-		return 0
-	return get_total_stock(good)
+	return economy.get_good_stock(good)
 
 func add_good(good: String, amount: int) -> int:
-	# Adds to the first building with room.
-	if not GOODS.has(good) or amount <= 0:
-		return 0
-	# Ensure every placed building has a stock entry, then pick the first with room.
-	var g = _get_grid()
-	if g != null and g.has_method("get_buildings_array"):
-		for b in g.get_buildings_array():
-			if b is Dictionary:
-				_ensure_building_stock(Vector2i(int(b.get("x", 0)), int(b.get("y", 0))))
-	var target: Vector2i = Vector2i(-1, -1)
-	for cell in building_stock:
-		if get_building_stock(cell, good) < GOOD_STOCK_CAP:
-			target = cell
-			break
-	if target == Vector2i(-1, -1):
-		return 0
-	var cur: int = get_building_stock(target, good)
-	var moved: int = min(amount, GOOD_STOCK_CAP - cur)
-	if moved <= 0:
-		return 0
-	add_building_stock(target, good, moved)
-	return moved
+	return economy.add_good(good, amount)
 
 func take_good(good: String, amount: int) -> int:
-	# Drains from buildings in order.
-	if not GOODS.has(good) or amount <= 0:
-		return 0
-	var remaining: int = amount
-	var moved: int = 0
-	for cell in building_stock:
-		if remaining <= 0:
-			break
-		var t: int = take_building_stock(cell, good, remaining)
-		moved += t
-		remaining -= t
-	return moved
+	return economy.take_good(good, amount)
 
 func get_business_def(btype: String) -> Dictionary:
-	if not BUSINESS_DEFS.has(btype):
-		return {}
-	return BUSINESS_DEFS[btype]
+	return economy.get_business_def(btype)
 
-func _business_interval(def: Dictionary) -> float:
-	if bool(def.get("tech_boosted", false)):
-		return get_farm_interval()
-	return float(def.get("interval", 0.0))
-
-func _business_outputs(def: Dictionary) -> Dictionary:
-	if bool(def.get("tech_boosted", false)):
-		return {"grain": get_farm_amount()}
-	return def.get("outputs", {})
-
-func _business_timers_array() -> Array:
-	var arr: Array = []
-	for cell in business_timers:
-		arr.append({"x": cell.x, "y": cell.y, "t": float(business_timers[cell])})
-	return arr
-
-func _building_stock_save() -> Array:
-	var arr: Array = []
-	for cell in building_stock:
-		var s: Dictionary = building_stock[cell]
-		arr.append({"x": cell.x, "y": cell.y, "stocks": s.duplicate()})
-	return arr
-
-func _load_building_stock(arr: Array) -> void:
-	building_stock.clear()
-	for e in arr:
-		if not (e is Dictionary):
-			continue
-		var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
-		var stocks: Dictionary = {}
-		if e.has("stocks") and e["stocks"] is Dictionary:
-			stocks = e["stocks"].duplicate()
-		building_stock[cell] = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
-		for good in GOODS:
-			building_stock[cell][good] = clampi(int(stocks.get(good, 0)), 0, GOOD_STOCK_CAP)
-
-# Generic business tick (T-030): each building reads its definition.
-# Performance pass (T-033): read the grid building dictionary without copying it.
 func _get_buildings_ref() -> Dictionary:
-	var g = _get_grid()
-	if g == null:
-		return {}
-	var b = g.get("buildings")
-	if b is Dictionary:
-		return b
-	if g.has_method("get_buildings"):
-		return g.get_buildings()
-	return {}
-
-func _process_businesses(delta: float) -> void:
-	var buildings: Dictionary = _get_buildings_ref()
-	if buildings.is_empty():
-		business_timers.clear()
-		return
-	# Performance pass (T-033): update timers in place; drop timers for removed buildings.
-	if business_timers.size() > 0:
-		for cell in business_timers.keys():
-			if not buildings.has(cell):
-				business_timers.erase(cell)
-	# Keep building_stock entries even for removed buildings (tests and safety).
-	for cell in buildings:
-		var btype: String = str(buildings[cell])
-		var def: Dictionary = get_business_def(btype)
-		if def.is_empty():
-			continue
-		var interval: float = _business_interval(def)
-		if interval <= 0.0:
-			continue
-		var t: float = float(business_timers.get(cell, 0.0)) + delta
-		if t >= interval:
-			t -= interval
-			if not _run_business_cycle(cell, btype, def):
-				t = 0.0
-		business_timers[cell] = t
-
-func _run_business_cycle(cell: Vector2i, btype: String, def: Dictionary) -> bool:
-	var inputs: Dictionary = def.get("inputs", {})
-	var outputs: Dictionary = _business_outputs(def)
-	# Output cap check first: if full, do not pull inputs.
-	for good in outputs:
-		if get_building_stock(cell, good) + int(outputs[good]) > GOOD_STOCK_CAP:
-			return false
-	# Pull inputs from the nearest source before checking availability.
-	for good in inputs:
-		var need: int = GOOD_STOCK_CAP - get_building_stock(cell, good)
-		if need > 0:
-			pull_stock(cell, good, need)
-	for good in inputs:
-		if get_building_stock(cell, good) < int(inputs[good]):
-			return false
-	var upkeep: int = int(def.get("upkeep", 0))
-	if upkeep > 0:
-		if money < upkeep:
-			return false
-		money -= upkeep
-		total_expenses += upkeep
-	for good in inputs:
-		take_building_stock(cell, good, int(inputs[good]))
-	for good in outputs:
-		add_building_stock(cell, good, int(outputs[good]))
-	return true
+	return economy._get_buildings_ref()
 
 func get_farm_amount() -> int:
 	var amount: int = 5
@@ -1274,82 +1095,25 @@ func _resident_entities_save() -> Array:
 
 # Values system (T-036, hexagonal).
 func get_values() -> Dictionary:
-	return {
-		"military": value_military,
-		"wealth": value_wealth,
-		"science": value_science,
-		"culture": value_culture,
-		"nature": value_nature,
-		"faith": value_faith,
-	}
+	return values.get_values()
 
 func get_value(name: String) -> float:
-	match name:
-		"military":
-			return value_military
-		"wealth":
-			return value_wealth
-		"science":
-			return value_science
-		"culture":
-			return value_culture
-		"nature":
-			return value_nature
-		"faith":
-			return value_faith
-		_:
-			return 0.0
+	return values.get_value(name)
 
 func set_value(name: String, amount: float) -> void:
-	var v: float = clamp(amount, 0.0, 100.0)
-	match name:
-		"military":
-			value_military = v
-		"wealth":
-			value_wealth = v
-		"science":
-			value_science = v
-		"culture":
-			value_culture = v
-		"nature":
-			value_nature = v
-		"faith":
-			value_faith = v
+	values.set_value(name, amount)
 
 func get_value_complements(name: String) -> Array:
-	if VALUE_COMPLEMENTS.has(name):
-		return (VALUE_COMPLEMENTS[name] as Array).duplicate()
-	return []
+	return values.get_value_complements(name)
 
 func get_value_opposite(name: String) -> String:
-	return str(VALUE_OPPOSITES.get(name, ""))
+	return values.get_value_opposite(name)
 
 func get_value_harmony() -> float:
-	# Base contribution from each score (scaled down).
-	var harmony: float = 0.0
-	for n in VALUE_NAMES:
-		harmony += get_value(n) * 0.1
-	# Complement boost: both members of a pair at or above 50.
-	var complement_boost: float = 0.0
-	for n in VALUE_NAMES:
-		for c in get_value_complements(n):
-			if get_value(n) >= 50.0 and get_value(c) >= 50.0:
-				complement_boost += 5.0
-	complement_boost = complement_boost / 2.0
-	harmony += complement_boost
-	# Opposite penalty: threshold-gated inverse when the gap exceeds 30.
-	var opposite_penalty: float = 0.0
-	for pair in VALUE_OPPOSITE_PAIRS:
-		var a: String = str(pair[0])
-		var b: String = str(pair[1])
-		var gap: float = absf(get_value(a) - get_value(b))
-		if gap > 30.0:
-			opposite_penalty += (gap - 30.0) * 0.5
-	harmony -= opposite_penalty
-	return harmony
+	return values.get_value_harmony()
 
 func get_value_happiness_bonus() -> float:
-	return clamp(get_value_harmony() * 0.05, -5.0, 5.0)
+	return values.get_value_happiness_bonus()
 
 func _business_cells_sorted() -> Array:
 	var g = _get_grid()
@@ -1407,17 +1171,17 @@ func _run_consumption() -> void:
 	resident_needs_drink = demand
 	resident_needs_food = demand
 	# Ale and food come from building stock; grain counts as food for residents.
-	var total_ale: int = get_good_stock("ale")
-	var total_food: int = get_good_stock("food") + get_good_stock("grain")
+	var total_ale: int = economy.get_good_stock("ale")
+	var total_food: int = economy.get_good_stock("food") + economy.get_good_stock("grain")
 	var had_stock: bool = total_ale >= demand and total_food >= demand
 	if had_stock:
 		# Drain from virtual then building stocks.
-		take_good("ale", demand)
+		economy.take_good("ale", demand)
 		var rem_food: int = demand
-		var tf: int = take_good("food", rem_food)
+		var tf: int = economy.take_good("food", rem_food)
 		rem_food -= tf
 		if rem_food > 0:
-			take_good("grain", rem_food)
+			economy.take_good("grain", rem_food)
 		happiness = min(happiness + 0.5, 100.0)
 	else:
 		happiness = max(happiness - 1.0, 0.0)
@@ -1438,7 +1202,7 @@ func buy_ale(n: int = 1) -> bool:
 	var cost: int = n * MARKET_BUY_PRICE_ALE
 	if money < cost or market_ale_stock < n:
 		return false
-	if add_good("ale", n) < n:
+	if economy.add_good("ale", n) < n:
 		return false
 	money -= cost
 	total_expenses += cost
@@ -1449,7 +1213,7 @@ func buy_food(n: int = 1) -> bool:
 	var cost: int = n * MARKET_BUY_PRICE_FOOD
 	if money < cost or market_food_stock < n:
 		return false
-	if add_good("food", n) < n:
+	if economy.add_good("food", n) < n:
 		return false
 	money -= cost
 	total_expenses += cost
@@ -1457,7 +1221,7 @@ func buy_food(n: int = 1) -> bool:
 	return true
 
 func sell_ale(n: int = 1) -> bool:
-	if n <= 0 or take_good("ale", n) < n:
+	if n <= 0 or economy.take_good("ale", n) < n:
 		return false
 	market_ale_stock += n
 	money += n * MARKET_SELL_PRICE_ALE
@@ -1465,7 +1229,7 @@ func sell_ale(n: int = 1) -> bool:
 	return true
 
 func sell_food(n: int = 1) -> bool:
-	if n <= 0 or take_good("food", n) < n:
+	if n <= 0 or economy.take_good("food", n) < n:
 		return false
 	market_food_stock += n
 	money += n * MARKET_SELL_PRICE_FOOD
@@ -1473,7 +1237,7 @@ func sell_food(n: int = 1) -> bool:
 	return true
 
 func sell_produce(n: int = 1) -> bool:
-	if n <= 0 or take_good("grain", n) < n:
+	if n <= 0 or economy.take_good("grain", n) < n:
 		return false
 	market_food_stock += n
 	money += n * MARKET_SELL_PRICE_FOOD
@@ -1484,24 +1248,24 @@ func sell_produce(n: int = 1) -> bool:
 func on_tavern_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	var gain: int = get_tavern_income()
 	# Farm stock (grain) for the tavern bonus: pull and consume from buildings.
-	if get_total_stock("grain") > 0:
-		pull_stock(cell, "grain", 1)
-		take_building_stock(cell, "grain", 1)
+	if economy.get_total_stock("grain") > 0:
+		economy.pull_stock(cell, "grain", 1)
+		economy.take_building_stock(cell, "grain", 1)
 		gain += TAVERN_FARM_BONUS
-	pull_stock(cell, "ale", 1)
-	pull_stock(cell, "food", 1)
-	var had_both: bool = get_building_stock(cell, "ale") > 0 and get_building_stock(cell, "food") > 0
-	var had_one: bool = (get_building_stock(cell, "ale") > 0) != (get_building_stock(cell, "food") > 0)
-	var had_none: bool = get_building_stock(cell, "ale") <= 0 and get_building_stock(cell, "food") <= 0
+	economy.pull_stock(cell, "ale", 1)
+	economy.pull_stock(cell, "food", 1)
+	var had_both: bool = economy.get_building_stock(cell, "ale") > 0 and economy.get_building_stock(cell, "food") > 0
+	var had_one: bool = (economy.get_building_stock(cell, "ale") > 0) != (economy.get_building_stock(cell, "food") > 0)
+	var had_none: bool = economy.get_building_stock(cell, "ale") <= 0 and economy.get_building_stock(cell, "food") <= 0
 	if had_both:
-		take_building_stock(cell, "ale", 1)
-		take_building_stock(cell, "food", 1)
+		economy.take_building_stock(cell, "ale", 1)
+		economy.take_building_stock(cell, "food", 1)
 		gain += TAVERN_STOCK_BONUS
 	elif had_one:
-		if get_building_stock(cell, "ale") > 0:
-			take_building_stock(cell, "ale", 1)
+		if economy.get_building_stock(cell, "ale") > 0:
+			economy.take_building_stock(cell, "ale", 1)
 		else:
-			take_building_stock(cell, "food", 1)
+			economy.take_building_stock(cell, "food", 1)
 		gain += 4
 	if had_both:
 		happiness = min(happiness + 1.0, 100.0)
@@ -1516,21 +1280,21 @@ func on_passerby_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	# The inn level bonus applies only to a served visit (ale or food).
 	var level_bonus: int = (inn_level - 1) * INN_LEVEL_INCOME
 	# Pull from nearest source if the inn is empty.
-	pull_stock(cell, "ale", 1)
-	pull_stock(cell, "food", 1)
-	var had_both: bool = get_building_stock(cell, "ale") > 0 and get_building_stock(cell, "food") > 0
-	var had_one: bool = (get_building_stock(cell, "ale") > 0) != (get_building_stock(cell, "food") > 0)
-	var had_none: bool = get_building_stock(cell, "ale") <= 0 and get_building_stock(cell, "food") <= 0
+	economy.pull_stock(cell, "ale", 1)
+	economy.pull_stock(cell, "food", 1)
+	var had_both: bool = economy.get_building_stock(cell, "ale") > 0 and economy.get_building_stock(cell, "food") > 0
+	var had_one: bool = (economy.get_building_stock(cell, "ale") > 0) != (economy.get_building_stock(cell, "food") > 0)
+	var had_none: bool = economy.get_building_stock(cell, "ale") <= 0 and economy.get_building_stock(cell, "food") <= 0
 	if had_both:
-		take_building_stock(cell, "ale", 1)
-		take_building_stock(cell, "food", 1)
+		economy.take_building_stock(cell, "ale", 1)
+		economy.take_building_stock(cell, "food", 1)
 		gain += SERVED_BONUS
 		gain += level_bonus
 	elif had_one:
-		if get_building_stock(cell, "ale") > 0:
-			take_building_stock(cell, "ale", 1)
+		if economy.get_building_stock(cell, "ale") > 0:
+			economy.take_building_stock(cell, "ale", 1)
 		else:
-			take_building_stock(cell, "food", 1)
+			economy.take_building_stock(cell, "food", 1)
 		gain += 2
 		gain += level_bonus
 	if had_both:
@@ -1585,9 +1349,9 @@ func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
 	# Filter to inns that can take at least one unit of ale or food.
 	var restockable: Array = []
 	for t in targets:
-		_ensure_building_stock(t)
-		var ale_room: int = GOOD_STOCK_CAP - get_building_stock(t, "ale")
-		var food_room: int = GOOD_STOCK_CAP - get_building_stock(t, "food")
+		economy._ensure_building_stock(t)
+		var ale_room: int = GOOD_STOCK_CAP - economy.get_building_stock(t, "ale")
+		var food_room: int = GOOD_STOCK_CAP - economy.get_building_stock(t, "food")
 		if ale_room > 0 or food_room > 0:
 			restockable.append(t)
 	if restockable.is_empty():
@@ -1603,8 +1367,8 @@ func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
 	total_expenses += total_cost
 	var amount: int = get_restock_amount()
 	for t in restockable:
-		add_building_stock(t, "ale", amount)
-		add_building_stock(t, "food", amount)
+		economy.add_building_stock(t, "ale", amount)
+		economy.add_building_stock(t, "food", amount)
 	play_sfx("restock")
 	return true
 
@@ -1740,7 +1504,7 @@ func _process(delta: float) -> void:
 			consumption_timer -= CONSUMPTION_INTERVAL
 			_run_consumption()
 		# Generic business production (T-030): the farm, the brewery and future businesses.
-		_process_businesses(delta * ts.speed)
+		economy._process_businesses(delta * ts.speed)
 		# Performance pass (T-033): refresh cached building counts at most every 0.5 s.
 		_building_count_timer += delta * ts.speed
 		if not _building_counts_valid or _building_count_timer >= BUILDING_COUNT_REFRESH:
@@ -1815,245 +1579,7 @@ func _save_path(slot: int) -> String:
 	return "user://save_%d.json" % slot
 
 func save_game(slot: int = -1) -> bool:
-	if slot < 0:
-		slot = current_slot
-	var g = _get_grid()
-	if g == null:
-		return false
-	var placed_arr: Array = []
-	var placed: Dictionary = g.get_placed()
-	for cell in placed:
-		var c: Color = placed[cell]
-		placed_arr.append({"x": cell.x, "y": cell.y, "r": c.r, "g": c.g, "b": c.b})
-	var zones_arr: Array = []
-	var buildings_arr: Array = []
-	if g.has_method("get_buildings_array"):
-		buildings_arr = g.get_buildings_array()
-	_sync_worker_assignments()
-	var assignments_arr: Array = []
-	for cell in worker_assignments:
-		assignments_arr.append({"x": cell.x, "y": cell.y, "count": int(worker_assignments[cell])})
-	var ts = _get_time()
-	var data := {
-		"slot": slot,
-		"placed": placed_arr,
-		"time_hour": ts.hour if ts != null else 8.0,
-		"time_day": ts.day if ts != null else 1,
-		"speed": ts.speed if ts != null else 1.0,
-		"paused": ts.paused if ts != null else false,
-		"money": money,
-		"population": population,
-		"happiness": happiness,
-		"total_income": total_income,
-		"total_expenses": total_expenses,
-		"researched": researched,
-		"current_research": current_research,
-		"research_hours_left": research_hours_left,
-		"zones": zones_arr,
-		"buildings": buildings_arr,
-		"worker_assignments": assignments_arr,
-		"building_stock": _building_stock_save(),
-		"business_timers": _business_timers_array(),
-		"market_ale_stock": market_ale_stock,
-		"market_food_stock": market_food_stock,
-		"tax_timer": tax_timer,
-		"court_timer": court_timer,
-		"crime": crime,
-		"curfew_active": curfew_active,
-		"caravan_present": caravan_present,
-		"caravan_visit_timer": caravan_visit_timer,
-		"caravan_arrival_timer": caravan_arrival_timer,
-		"market_day_active": market_day_active,
-		"last_market_day": last_market_day,
-		"tutorial_step": tutorial_step,
-		"tutorial_skipped": tutorial_skipped,
-		"weather": weather,
-		"inn_level": inn_level,
-		"inn_rooms": inn_rooms,
-		"inn_occupied": inn_occupied,
-		"inn_last_reset_day": inn_last_reset_day,
-		"residents": residents.duplicate(),
-		"next_resident_id": next_resident_id,
-		"resident_needs_food": resident_needs_food,
-		"resident_needs_drink": resident_needs_drink,
-		"resident_entities": _resident_entities_save(),
-		"value_military": value_military,
-		"value_wealth": value_wealth,
-		"value_science": value_science,
-		"value_culture": value_culture,
-		"value_nature": value_nature,
-		"value_faith": value_faith,
-	}
-	var f := FileAccess.open(_save_path(slot), FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify(data))
-	f.close()
-	current_slot = slot
-	return true
+	return save_system.save_game(slot)
 
 func load_game(slot: int = -1) -> bool:
-	last_load_error = ""
-	if slot < 0:
-		slot = current_slot
-	if not FileAccess.file_exists(_save_path(slot)):
-		last_load_error = "Slot %d is empty - no save to load." % (slot + 1)
-		return false
-	var f := FileAccess.open(_save_path(slot), FileAccess.READ)
-	if f == null:
-		last_load_error = "Slot %d could not be opened." % (slot + 1)
-		return false
-	var txt := f.get_as_text()
-	f.close()
-	var json := JSON.new()
-	if json.parse(txt) != OK or not (json.data is Dictionary):
-		last_load_error = "Slot %d is broken - the save file cannot be read." % (slot + 1)
-		return false
-	var parsed: Dictionary = json.data
-	var g = _get_grid()
-	if g != null and parsed.has("placed") and parsed["placed"] is Array:
-		g.load_placed_from_array(parsed["placed"])
-	if g != null and g.has_method("load_buildings_from_array"):
-		if parsed.has("buildings") and parsed["buildings"] is Array:
-			g.load_buildings_from_array(parsed["buildings"])
-		else:
-			g.load_buildings_from_array([])
-	worker_assignments.clear()
-	if parsed.has("worker_assignments") and parsed["worker_assignments"] is Array:
-		for e in parsed["worker_assignments"]:
-			var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
-			worker_assignments[cell] = int(e.get("count", 0))
-	_sync_worker_assignments()
-	# Per-building stock (T-065): load if present, else migrate from old town_goods.
-	if parsed.has("building_stock") and parsed["building_stock"] is Array:
-		_load_building_stock(parsed["building_stock"])
-	else:
-		# Migrate old saves: distribute town stock into buildings.
-		var tg: Dictionary = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
-		if parsed.has("town_goods") and parsed["town_goods"] is Dictionary:
-			var saved_goods: Dictionary = parsed["town_goods"]
-			for good in GOODS:
-				tg[good] = clampi(int(saved_goods.get(good, 0)), 0, GOOD_STOCK_CAP)
-		else:
-			if parsed.has("inn_ale_stock"):
-				tg["ale"] += int(parsed["inn_ale_stock"])
-			if parsed.has("inn_food_stock"):
-				tg["food"] += int(parsed["inn_food_stock"])
-			if parsed.has("farm_stocks") and parsed["farm_stocks"] is Array:
-				for e in parsed["farm_stocks"]:
-					if e is Dictionary:
-						tg["grain"] += int(e.get("count", 0))
-		var farm_cell: Vector2i = Vector2i(-1, -1)
-		var brew_cell: Vector2i = Vector2i(-1, -1)
-		var inn_cell: Vector2i = Vector2i(-1, -1)
-		var gg = _get_grid()
-		if gg != null and gg.has_method("get_buildings_array"):
-			for b in gg.get_buildings_array():
-				if not (b is Dictionary):
-					continue
-				var cell := Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))
-				var bt: String = str(b.get("type", ""))
-				if bt == "farm" and farm_cell == Vector2i(-1, -1):
-					farm_cell = cell
-				elif bt == "brewery" and brew_cell == Vector2i(-1, -1):
-					brew_cell = cell
-				elif bt == "inn" and inn_cell == Vector2i(-1, -1):
-					inn_cell = cell
-		if farm_cell != Vector2i(-1, -1) and tg["grain"] > 0:
-			add_building_stock(farm_cell, "grain", tg["grain"])
-		if brew_cell != Vector2i(-1, -1) and tg["ale"] > 0:
-			add_building_stock(brew_cell, "ale", tg["ale"])
-		elif inn_cell != Vector2i(-1, -1) and tg["ale"] > 0:
-			add_building_stock(inn_cell, "ale", tg["ale"])
-		if inn_cell != Vector2i(-1, -1) and tg["food"] > 0:
-			add_building_stock(inn_cell, "food", tg["food"])
-	business_timers.clear()
-	if parsed.has("business_timers") and parsed["business_timers"] is Array:
-		for e in parsed["business_timers"]:
-			var tcell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
-			business_timers[tcell] = float(e.get("t", 0.0))
-	market_ale_stock = int(parsed.get("market_ale_stock", market_ale_stock))
-	market_food_stock = int(parsed.get("market_food_stock", market_food_stock))
-	tax_timer = float(parsed.get("tax_timer", tax_timer))
-	court_timer = float(parsed.get("court_timer", court_timer))
-	crime = float(parsed.get("crime", crime))
-	curfew_active = bool(parsed.get("curfew_active", curfew_active))
-	caravan_present = bool(parsed.get("caravan_present", caravan_present))
-	caravan_visit_timer = float(parsed.get("caravan_visit_timer", caravan_visit_timer))
-	caravan_arrival_timer = float(parsed.get("caravan_arrival_timer", caravan_arrival_timer))
-	market_day_active = bool(parsed.get("market_day_active", market_day_active))
-	last_market_day = int(parsed.get("last_market_day", last_market_day))
-	# Old saves without tutorial_step load at step 0.
-	tutorial_step = int(parsed.get("tutorial_step", 0))
-	tutorial_skipped = bool(parsed.get("tutorial_skipped", false))
-	weather = str(parsed.get("weather", "clear"))
-	# Old saves without inn_level load at level 1; the loaded level is clamped.
-	inn_level = clampi(int(parsed.get("inn_level", 1)), 1, INN_MAX_LEVEL)
-	# Inn rework v2 (T-044): room count from save, or migrate from inn_level.
-	if parsed.has("inn_rooms"):
-		inn_rooms = clampi(int(parsed.get("inn_rooms", inn_level + 1)), 1, INN_MAX_ROOMS)
-	else:
-		inn_rooms = clampi(inn_level + 1, 1, INN_MAX_ROOMS)
-	inn_occupied = clampi(int(parsed.get("inn_occupied", 0)), 0, inn_rooms)
-	inn_last_reset_day = int(parsed.get("inn_last_reset_day", 1))
-	# Per-resident tracking (T-034): old saves load with an empty array.
-	residents = []
-	if parsed.has("residents") and parsed["residents"] is Array:
-		for e in parsed["residents"]:
-			if e is Dictionary:
-				var rec: Dictionary = e.duplicate()
-				if not rec.has("age"):
-					rec["age"] = "adult"
-				residents.append(rec)
-	next_resident_id = int(parsed.get("next_resident_id", 1))
-	if next_resident_id < 1:
-		next_resident_id = 1
-	# Resident needs (T-035): old saves default to 0.
-	resident_needs_food = int(parsed.get("resident_needs_food", 0))
-	resident_needs_drink = int(parsed.get("resident_needs_drink", 0))
-	# Resident entities (T-037): old saves load with none. Clear then restore positions.
-	clear_resident_entities()
-	# T-084: passerbys are transient; reset them on load.
-	clear_passerbys()
-	if parsed.has("resident_entities") and parsed["resident_entities"] is Array:
-		for e in parsed["resident_entities"]:
-			if e is Dictionary:
-				spawn_resident_entity(Vector2(float(e.get("x", 0)), float(e.get("z", e.get("y", 0)))), 2)
-	# Values system (T-036): old saves default to 0.
-	value_military = float(parsed.get("value_military", 0.0))
-	value_wealth = float(parsed.get("value_wealth", 0.0))
-	value_science = float(parsed.get("value_science", 0.0))
-	value_culture = float(parsed.get("value_culture", 0.0))
-	value_nature = float(parsed.get("value_nature", 0.0))
-	value_faith = float(parsed.get("value_faith", 0.0))
-	var ts = _get_time()
-	if ts != null:
-		ts.hour = float(parsed.get("time_hour", 8.0))
-		ts.day = int(parsed.get("time_day", 1))
-		ts.speed = float(parsed.get("speed", 1.0))
-		ts.paused = bool(parsed.get("paused", false))
-	money = int(parsed.get("money", money))
-	population = int(parsed.get("population", population))
-	happiness = float(parsed.get("happiness", happiness))
-	total_income = int(parsed.get("total_income", total_income))
-	total_expenses = int(parsed.get("total_expenses", total_expenses))
-	researched = []
-	if parsed.has("researched") and parsed["researched"] is Array:
-		for t in parsed["researched"]:
-			if TECHS.has(str(t)):
-				researched.append(str(t))
-	current_research = str(parsed.get("current_research", ""))
-	if current_research != "" and not TECHS.has(current_research):
-		current_research = ""
-	research_hours_left = float(parsed.get("research_hours_left", 0.0))
-	current_slot = clampi(int(parsed.get("slot", slot)), 0, SAVE_SLOT_COUNT - 1)
-	# T-075 AC-5: a load always opens the macro view at the default camera.
-	if micro_view_active:
-		exit_micro_view()
-	micro_view_active = false
-	micro_view_cell = Vector2i(-1, -1)
-	micro_note = ""
-	var cam = _get_camera()
-	if cam != null and cam.has_method("reset_to_default"):
-		cam.reset_to_default()
-	return true
+	return save_system.load_game(slot)

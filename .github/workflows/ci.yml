@@ -50,6 +50,16 @@ jobs:
             exit 1
           fi
 
+      - name: Run performance benchmark
+        run: |
+          set -euo pipefail
+          godot --headless --path game --script res://tests/perf.gd > perf.log 2>&1
+          cat perf.log
+          if ! grep -q "PERF PASS" perf.log; then
+            echo "::error::Performance benchmark did not print PERF PASS"
+            exit 1
+          fi
+
       - name: Scene runs 8s without error
         run: |
           set -euo pipefail
