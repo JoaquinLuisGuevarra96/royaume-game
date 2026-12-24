@@ -29,6 +29,8 @@ var resident_entities: Array = []
 # Resident needs (T-035). Aggregate needs per 4 residents: food and drink units demanded.
 var resident_needs_food: int = 0
 var resident_needs_drink: int = 0
+# T-053: unmet needs tracking.
+var resident_unmet_houses: int = 0
 
 # Values system (T-036, hexagonal). Town-level scores (0..100) for six axes.
 var values: ValuesSystem = ValuesSystem.new()
@@ -1171,6 +1173,9 @@ func assign_resident_job(rid: int, building: String) -> bool:
 func get_resident_needs() -> Dictionary:
 	return {"food": resident_needs_food, "drink": resident_needs_drink}
 
+func get_unmet_needs() -> int:
+	return resident_unmet_houses
+
 # Population depth v2 (T-039): demographics. Counts residents by age group.
 func get_demographics() -> Dictionary:
 	var children: int = 0
@@ -1337,6 +1342,7 @@ func _run_consumption() -> void:
 			happiness = min(happiness + 0.5, 100.0)
 		elif served_houses == 0:
 			happiness = max(happiness - 1.0, 0.0)
+	resident_unmet_houses = houses.size() - served_houses
 	var employed: int = get_employed_count()
 	money += employed * RENT_PER_RESIDENT
 	total_income += employed * RENT_PER_RESIDENT
