@@ -65,10 +65,17 @@ var value_faith: float:
 	set(v): values.value_faith = v
 
 var build_mode: String = ""
-# T-052: advisor quest (first slice: place an inn).
-var quest_id: String = "place_inn"
-var quest_reward: int = 25
-var quest_done: bool = false
+# T-052: advisor quest chain. Each full round asks for one more building of
+# each kind and pays more, so tasks scale with town growth.
+const QUEST_STEPS := [
+	{"building": "inn", "label": "Place an inn", "reward": 25},
+	{"building": "housing", "label": "Build housing for residents", "reward": 25},
+	{"building": "farm", "label": "Build a farm for grain", "reward": 30},
+	{"building": "tavern", "label": "Build a tavern for passerbys", "reward": 35},
+	{"building": "market", "label": "Build a market for trade", "reward": 40},
+]
+const QUEST_REWARD_PER_ROUND := 10
+var quest_index: int = 0  # completed advisor tasks
 # T-075: micro view (view inside the inn). The town grid stays the one source of truth.
 var micro_view_active: bool = false
 var micro_view_cell: Vector2i = Vector2i(-1, -1)
@@ -452,21 +459,34 @@ func try_place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	return true
 
 # T-052: advisor quest helpers.
+func get_quest_step() -> Dictionary:
+	return QUEST_STEPS[quest_index % QUEST_STEPS.size()]
+
+# T-052: how many buildings of the current kind the task asks for.
+func get_quest_target() -> int:
+	return 1 + quest_index / QUEST_STEPS.size()
+
+func get_quest_reward() -> int:
+	var round: int = quest_index / QUEST_STEPS.size()
+	return int(get_quest_step().get("reward", 25)) + QUEST_REWARD_PER_ROUND * round
+
 func check_quest(btype: String) -> void:
-	if quest_done:
+	var step: Dictionary = get_quest_step()
+	if btype != str(step.get("building", "")):
 		return
-	if quest_id == "place_inn" and btype == "inn":
-		quest_done = true
-		money += quest_reward
-		total_income += quest_reward
-		record_event("Quest complete: Place an inn (+%d)" % quest_reward)
+	if get_building_count(btype) < get_quest_target():
+		return
+	var reward: int = get_quest_reward()
+	money += reward
+	total_income += reward
+	quest_index += 1
+	record_event("Quest complete: %s (+%d)" % [str(step.get("label", "")), reward])
 
 func get_quest_text() -> String:
-	if quest_done:
-		return "Advisor: Quest complete! Placed an inn. (+%d coins)" % quest_reward
-	if quest_id == "place_inn":
-		return "Advisor quest: Place an inn (reward: %d coins)" % quest_reward
-	return "Advisor: no quest."
+	var step: Dictionary = get_quest_step()
+	var target: int = get_quest_target()
+	var have: int = mini(get_building_count(str(step.get("building", ""))), target)
+	return "Advisor quest: %s (%d/%d, reward: %d coins)" % [str(step.get("label", "")), have, target, get_quest_reward()]
 
 # T-067: demolish a placed building. Instant, with half the build cost back.
 func can_demolish(cell: Vector2i) -> bool:
