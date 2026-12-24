@@ -4483,6 +4483,24 @@ func _init():
 		if instance.get_quest_target() != 4 or instance.get_quest_reward() != 55:
 			t052_ok = false
 			failures.append("T-052: round 4 target %d reward %d" % [instance.get_quest_target(), instance.get_quest_reward()])
+		# Quest progress survives save and load, so a reload does not pay again.
+		var t52_slot: int = 95
+		instance.quest_index = instance.QUEST_STEPS.size() + 2
+		if not instance.save_game(t52_slot):
+			t052_ok = false
+			failures.append("T-052: save_game failed")
+		else:
+			instance.quest_index = 0
+			if not instance.load_game(t52_slot):
+				t052_ok = false
+				failures.append("T-052: load_game failed")
+			elif instance.quest_index != instance.QUEST_STEPS.size() + 2:
+				t052_ok = false
+				failures.append("T-052: quest progress after load is %d" % instance.quest_index)
+			elif instance.get_quest_target() != 2:
+				t052_ok = false
+				failures.append("T-052: loaded task asks for %d buildings" % instance.get_quest_target())
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save_%d.json" % t52_slot))
 		# Restore the town.
 		instance.quest_index = t52_index
 		instance.money = t52_money
