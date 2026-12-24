@@ -4561,7 +4561,7 @@ func _init():
 	if instance == null or grid == null:
 		t053c_ok = false
 		failures.append("T-053 needs: instance or grid missing")
-	elif not instance.has_method("get_resident_needs_list") or not instance.has_method("get_resident_need_status"):
+	elif not instance.has_method("get_resident_needs_list") or not instance.has_method("is_resident_need_met"):
 		t053c_ok = false
 		failures.append("T-053 needs: helpers missing")
 	else:
@@ -4603,15 +4603,27 @@ func _init():
 		if card53c.find("company miss") < 0:
 			t053c_ok = false
 			failures.append("T-053 needs: hover card misses the new need: " + card53c)
-		var before53c: float = instance.happiness
-		if instance._apply_new_needs_cost() <= 0 or instance.happiness >= before53c:
+		# One unmet new need costs 0.2 once, and ale and food are not charged here.
+		instance.happiness = 50.0
+		if instance._apply_new_needs_cost(2) != 0 or absf(instance.happiness - 50.0) > 0.001:
 			t053c_ok = false
-			failures.append("T-053 needs: an unmet new need did not lower happiness")
-		# A tavern meets the company need.
+			failures.append("T-053 needs: the starting needs were charged again")
+		instance.happiness = 50.0
+		if instance._apply_new_needs_cost(3) != 1:
+			t053c_ok = false
+			failures.append("T-053 needs: one unmet new need counted more than once")
+		if absf(instance.happiness - 49.8) > 0.001:
+			t053c_ok = false
+			failures.append("T-053 needs: one unmet need cost %f, expected 0.2" % (50.0 - instance.happiness))
+		# A tavern meets the company need, and the cost then drops to zero.
 		grid.place_building(Vector2i(7, 9), "tavern")
-		if instance.get_resident_need_status(instance.get_resident_by_id(rid53c), "company") != "met":
+		if not instance.is_resident_need_met("company"):
 			t053c_ok = false
 			failures.append("T-053 needs: a tavern did not meet the company need")
+		instance.happiness = 50.0
+		if instance._apply_new_needs_cost(3) != 0 or absf(instance.happiness - 50.0) > 0.001:
+			t053c_ok = false
+			failures.append("T-053 needs: a met need still cost happiness")
 		# An old save has no joined_day: the load starts the need clock today.
 		var slot53c: int = 96
 		if not instance.save_game(slot53c):
