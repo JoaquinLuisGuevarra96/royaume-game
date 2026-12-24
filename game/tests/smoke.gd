@@ -2171,6 +2171,39 @@ func _init():
 	else:
 		failures.append("T-058 camera node missing")
 
+	# Behavior: mouse camera controls (T-069).
+	var cam69 = instance.get_node_or_null("Camera3D")
+	if cam69 != null and cam69.has_method("_unhandled_input"):
+		var f69: int = failures.size()
+		var pivot_before: Vector3 = cam69.get("_pivot")
+		# Start right-drag.
+		var press69 := InputEventMouseButton.new()
+		press69.button_index = MOUSE_BUTTON_RIGHT
+		press69.pressed = true
+		press69.position = Vector2(100, 100)
+		cam69._unhandled_input(press69)
+		if not bool(cam69.get("_dragging")):
+			failures.append("T-069: right press did not start drag")
+		# Drag motion should move the pivot.
+		var motion69 := InputEventMouseMotion.new()
+		motion69.relative = Vector2(20, 10)
+		motion69.position = Vector2(120, 110)
+		cam69._unhandled_input(motion69)
+		var pivot_after: Vector3 = cam69.get("_pivot")
+		if pivot_after == pivot_before:
+			failures.append("T-069: drag motion did not move pivot")
+		# Release ends drag.
+		var release69 := InputEventMouseButton.new()
+		release69.button_index = MOUSE_BUTTON_RIGHT
+		release69.pressed = false
+		cam69._unhandled_input(release69)
+		if bool(cam69.get("_dragging")):
+			failures.append("T-069: release did not end drag")
+		if failures.size() == f69:
+			print("T-069 AC-1 PASS")
+	else:
+		failures.append("T-069 camera node missing")
+
 	# Behavior: game speed scales walking and spawning (T-049).
 	if passerbys != null and ts != null and grid != null and passerbys.has_method("spawn_one") and instance.has_method("spawn_resident_entity"):
 		var t049_speed: float = ts.speed

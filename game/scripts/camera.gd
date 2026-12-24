@@ -34,6 +34,8 @@ var _saved_zoom_target := DEFAULT_SIZE
 var _saved_zoom_elapsed := 0.0
 var _saved_zooming := false
 var _saved_yaw := 0.0
+var _dragging := false
+var _drag_start_pivot := Vector3.ZERO
 
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
@@ -47,6 +49,29 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# T-075: the micro view holds a fixed camera; it ignores zoom, yaw and pan keys.
 	if _micro_active:
+		_dragging = false
+		return
+	# T-069: right/middle mouse drag pans the view.
+	if event is InputEventMouseButton:
+		if event.pressed and (event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE):
+			_dragging = true
+			_drag_start_pivot = _pivot
+			return
+		if not event.pressed and (event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE):
+			_dragging = false
+			return
+	if event is InputEventMouseMotion and _dragging:
+		var viewport := get_viewport()
+		var vp_size := Vector2(1280.0, 720.0)
+		if viewport != null:
+			var r := viewport.get_visible_rect().size
+			if r.y > 0.0:
+				vp_size = r
+		var scale := size / maxf(vp_size.y, 1.0)
+		var basis := Basis(Vector3.UP, _yaw)
+		var pan := basis * Vector3(event.relative.x * scale, 0.0, event.relative.y * scale)
+		_pivot += pan
+		_apply_rotation()
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
