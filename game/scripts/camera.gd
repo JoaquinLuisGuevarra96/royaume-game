@@ -193,3 +193,45 @@ func reset_to_default() -> void:
 	_zooming = false
 	_yaw = 0.0
 	_apply_rotation()
+
+# T-073: save the macro view state. While in the micro view, the saved macro
+# state is used so a save never stores the close-up camera.
+func get_save_state() -> Dictionary:
+	if _micro_active:
+		return {
+			"pivot_x": _saved_pivot.x,
+			"pivot_y": _saved_pivot.y,
+			"pivot_z": _saved_pivot.z,
+			"size": _saved_size,
+			"yaw": _saved_yaw,
+			"zoom_start": _saved_zoom_start,
+			"zoom_target": _saved_zoom_target,
+			"zoom_elapsed": _saved_zoom_elapsed,
+			"zooming": _saved_zooming,
+		}
+	return {
+		"pivot_x": _pivot.x,
+		"pivot_y": _pivot.y,
+		"pivot_z": _pivot.z,
+		"size": size,
+		"yaw": _yaw,
+		"zoom_start": _zoom_start,
+		"zoom_target": _zoom_target,
+		"zoom_elapsed": _zoom_elapsed,
+		"zooming": _zooming,
+	}
+
+# T-073: restore a saved macro view. Falls back to defaults for missing keys.
+func apply_save_state(state: Dictionary) -> void:
+	_micro_active = false
+	_pivot = Vector3(
+		float(state.get("pivot_x", DEFAULT_PIVOT.x)),
+		float(state.get("pivot_y", DEFAULT_PIVOT.y)),
+		float(state.get("pivot_z", DEFAULT_PIVOT.z)))
+	size = float(state.get("size", DEFAULT_SIZE))
+	_yaw = float(state.get("yaw", 0.0))
+	_zoom_start = float(state.get("zoom_start", size))
+	_zoom_target = float(state.get("zoom_target", size))
+	_zoom_elapsed = float(state.get("zoom_elapsed", 0.0))
+	_zooming = bool(state.get("zooming", false))
+	_apply_rotation()

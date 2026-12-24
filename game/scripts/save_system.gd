@@ -66,6 +66,7 @@ func save_game(slot: int = -1) -> bool:
 		"day_log_day": main._day_log_day,
 		"day_log_income_mark": main._day_log_income_mark,
 		"day_log_expense_mark": main._day_log_expense_mark,
+		"camera": (main._get_camera().get_save_state() if (main._get_camera() != null and main._get_camera().has_method("get_save_state")) else {}),
 		"tutorial_step": main.tutorial_step,
 		"tutorial_skipped": main.tutorial_skipped,
 		"weather": main.weather,
@@ -282,6 +283,9 @@ func load_game(slot: int = -1) -> bool:
 	main.micro_view_cell = Vector2i(-1, -1)
 	main.micro_note = ""
 	var cam = main._get_camera()
-	if cam != null and cam.has_method("reset_to_default"):
-		cam.reset_to_default()
+	if cam != null:
+		if parsed.has("camera") and parsed["camera"] is Dictionary and (parsed["camera"] as Dictionary).size() > 0 and cam.has_method("apply_save_state"):
+			cam.apply_save_state(parsed["camera"])
+		elif cam.has_method("reset_to_default"):
+			cam.reset_to_default()
 	return true
