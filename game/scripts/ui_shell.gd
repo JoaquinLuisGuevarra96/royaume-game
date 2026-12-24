@@ -38,6 +38,7 @@ var save_open: bool = false
 var save_slot_labels: Array = []
 var lbl_save_error: Label
 var lbl_alerts: Label
+var lbl_needs: Label
 var lbl_stock: Label
 var build_menu: PanelContainer
 var lbl_hint: Label
@@ -631,6 +632,9 @@ func _ready() -> void:
 	# Alert bar at the bottom.
 	lbl_alerts = _make_label("Alerts: none")
 	lbl_alerts.tooltip_text = "Alerts about stock, roads and services."
+	# T-053: show unmet resident needs.
+	lbl_needs = _make_label("Needs: 0 unmet")
+	lbl_needs.tooltip_text = "Houses without food or drink this cycle."
 	lbl_alerts.anchor_top = 1.0
 	lbl_alerts.anchor_bottom = 1.0
 	lbl_alerts.offset_top = -32.0
@@ -1745,6 +1749,9 @@ func _process(_delta: float) -> void:
 		if _was_paused and not currently_paused:
 			_auto_paused_alert = ""
 		_was_paused = currently_paused
+	# T-053: show unmet resident needs.
+	if lbl_needs != null and _main != null and _main.has_method("get_unmet_needs"):
+		_set_text(lbl_needs, "Needs: %d unmet house(s)" % _main.get_unmet_needs())
 	_update_warning_markers(_delta)
 	if budget_open and lbl_budget_income != null:
 		var budget: Dictionary = {"income": 0, "expenses": 0, "net": 0}
