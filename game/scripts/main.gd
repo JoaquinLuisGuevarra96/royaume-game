@@ -54,6 +54,10 @@ var value_faith: float:
 	set(v): values.value_faith = v
 
 var build_mode: String = ""
+# T-052: advisor quest (first slice: place an inn).
+var quest_id: String = "place_inn"
+var quest_reward: int = 25
+var quest_done: bool = false
 # T-075: micro view (view inside the inn). The town grid stays the one source of truth.
 var micro_view_active: bool = false
 var micro_view_cell: Vector2i = Vector2i(-1, -1)
@@ -431,7 +435,27 @@ func try_place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	play_sfx("build")
 	# T-068: log the building in today's events.
 	record_event("Built %s" % btype.capitalize())
+	# T-052: check quest progress.
+	if has_method("check_quest"):
+		check_quest(btype)
 	return true
+
+# T-052: advisor quest helpers.
+func check_quest(btype: String) -> void:
+	if quest_done:
+		return
+	if quest_id == "place_inn" and btype == "inn":
+		quest_done = true
+		money += quest_reward
+		total_income += quest_reward
+		record_event("Quest complete: Place an inn (+%d)" % quest_reward)
+
+func get_quest_text() -> String:
+	if quest_done:
+		return "Advisor: Quest complete! Placed an inn. (+%d coins)" % quest_reward
+	if quest_id == "place_inn":
+		return "Advisor quest: Place an inn (reward: %d coins)" % quest_reward
+	return "Advisor: no quest."
 
 # T-067: demolish a placed building. Instant, with half the build cost back.
 func can_demolish(cell: Vector2i) -> bool:
