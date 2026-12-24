@@ -39,6 +39,9 @@ var save_slot_labels: Array = []
 var lbl_save_error: Label
 var lbl_alerts: Label
 var lbl_needs: Label
+# T-056: font size scaling.
+var font_scale_index: int = 0
+const FONT_SCALES := [1.0, 1.25, 1.5]
 var lbl_stock: Label
 var build_menu: PanelContainer
 var lbl_hint: Label
@@ -200,6 +203,12 @@ func _ready() -> void:
 	lbl_speed.tooltip_text = "Game speed. Change with 1, 2, 4 or the Speed buttons."
 	for l in [lbl_money, lbl_date, lbl_speed, lbl_pop, lbl_happy]:
 		top_bar.add_child(l)
+	# T-056: font size toggle.
+	var btn_font := Button.new()
+	btn_font.text = "Font 100%"
+	btn_font.tooltip_text = "Change UI font size."
+	btn_font.pressed.connect(_on_font_pressed)
+	top_bar.add_child(btn_font)
 	add_child(lbl_goal)
 
 	# T-047: stock display for each good (below the top bar).
@@ -839,6 +848,21 @@ func _make_label(text: String) -> Label:
 	l.text = text
 	l.custom_minimum_size = Vector2(120, 0)
 	return l
+
+func _on_font_pressed() -> void:
+	font_scale_index = (font_scale_index + 1) % FONT_SCALES.size()
+	_apply_font_scale()
+	# update button text
+	for c in get_children():
+		if c is HBoxContainer and c.name == "TopBar":
+			for b in c.get_children():
+				if b is Button and str(b.text).begins_with("Font"):
+					b.text = "Font %d%%" % int(FONT_SCALES[font_scale_index] * 100)
+
+func _apply_font_scale() -> void:
+	var t := Theme.new()
+	t.default_font_size = int(16 * FONT_SCALES[font_scale_index])
+	self.theme = t
 
 func get_help_text() -> String:
 	return "\n".join(HELP_LINES)
