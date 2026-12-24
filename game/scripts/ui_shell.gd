@@ -1331,7 +1331,11 @@ func _process(_delta: float) -> void:
 		_grid = _main.get_node_or_null("GridMap")
 	if _ts != null:
 		_set_text(lbl_date, "Day %d, %02d:%02d" % [_ts.day, int(_ts.hour), int((_ts.hour - int(_ts.hour)) * 60)])
-		_set_text(lbl_speed, "Speed: %dx%s" % [int(_ts.speed), " (paused)" if _ts.paused else ""])
+		# T-066: show a clear PAUSED state in the top bar.
+		if _ts.paused:
+			_set_text(lbl_speed, "PAUSED - Speed: %dx" % int(_ts.speed))
+		else:
+			_set_text(lbl_speed, "Speed: %dx" % int(_ts.speed))
 	# T-064: flash the money label when coins change.
 	if _last_money >= 0 and _main.money != _last_money:
 		_money_flash = 0.4

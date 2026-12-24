@@ -3754,6 +3754,116 @@ func _init():
 	if t068_ok:
 		print("T-068 AC-1 PASS")
 
+	# T-066: pause-and-plan mode. Pause stops the simulation, placement still
+	# works, PAUSED is visible, and unpausing resumes in the same state.
+	var t066_ok: bool = true
+	if instance == null or ui == null or grid == null or ts == null:
+		t066_ok = false
+		failures.append("T-066: instance, UI, grid or time missing")
+	else:
+		var cell66 := Vector2i(19, 7)
+		grid.remove_building(cell66)
+		instance.building_stock.erase(cell66)
+		instance.business_timers.erase(cell66)
+		var save_paused66: bool = ts.paused
+		var save_speed66: float = ts.speed
+		var save_money66: int = instance.money
+		var save_auto66: bool = false
+		if "auto_pause_enabled" in ui:
+			save_auto66 = bool(ui.auto_pause_enabled)
+			ui.auto_pause_enabled = false
+		instance.money = 500
+		ts.set_speed(1.0)
+		ts.set_paused(true)
+		# AC-1: pause stops the clock, passers, residents, spawning and business ticks.
+		var h66: float = ts.hour
+		ts._process(60.0)
+		if absf(ts.hour - h66) > 0.001:
+			t066_ok = false
+			failures.append("T-066: clock ran while paused")
+		_t057_clear_passers(passerbys)
+		if passerbys.has_method("spawn_one"):
+			var p66 = passerbys.spawn_one("inn")
+			if p66 != null:
+				var px66: float = p66.position.x
+				p66._process(1.0)
+				if absf(p66.position.x - px66) > 0.001:
+					t066_ok = false
+					failures.append("T-066: passerby moved while paused")
+			var n66: int = passerbys.get_child_count()
+			passerbys._process(100.0)
+			if passerbys.get_child_count() != n66:
+				t066_ok = false
+				failures.append("T-066: spawner spawned while paused")
+		_t057_clear_passers(passerbys)
+		instance.clear_resident_entities()
+		if instance.has_method("spawn_resident_entity"):
+			var r66 = instance.spawn_resident_entity(Vector2(100.0, 100.0), 2)
+			if r66 != null:
+				var rx66: float = r66.position.x
+				r66._process(1.0)
+				if absf(r66.position.x - rx66) > 0.001:
+					t066_ok = false
+					failures.append("T-066: resident moved while paused")
+		instance.clear_resident_entities()
+		# AC-2: placement works while paused and simulation money/stock do not change.
+		if not instance.try_place_building(cell66, "farm"):
+			t066_ok = false
+			failures.append("T-066: placement failed while paused")
+		else:
+			instance.building_stock.erase(cell66)
+			var money66: int = instance.money
+			var grain66: int = instance.get_building_stock(cell66, "grain")
+			instance.business_timers[cell66] = float(instance.get_farm_interval()) - 1.0
+			instance._process(2.0)
+			if instance.money != money66:
+				t066_ok = false
+				failures.append("T-066: money changed while paused")
+			if instance.get_building_stock(cell66, "grain") != grain66:
+				t066_ok = false
+				failures.append("T-066: stock changed while paused (business ticked)")
+		# AC-3: PAUSED is visible in the top bar.
+		ui._process(0.0)
+		var speed_lbl66 = ui.get("lbl_speed")
+		if speed_lbl66 == null or str(speed_lbl66.text).find("PAUSED") < 0:
+			t066_ok = false
+			failures.append("T-066: PAUSED not visible in the top bar")
+		# AC-5: unpausing resumes clock and business ticks in the same state.
+		var grain_before66: int = instance.get_building_stock(cell66, "grain")
+		ts.set_paused(false)
+		ui._process(0.0)
+		var h66b: float = ts.hour
+		ts._process(60.0)
+		if ts.hour == h66b:
+			t066_ok = false
+			failures.append("T-066: clock did not resume after unpause")
+		if speed_lbl66 != null and str(speed_lbl66.text).find("PAUSED") >= 0:
+			t066_ok = false
+			failures.append("T-066: PAUSED still visible after unpause")
+		instance._process(2.0)
+		if instance.get_building_stock(cell66, "grain") <= grain_before66:
+			t066_ok = false
+			failures.append("T-066: business did not resume after unpause")
+		# AC-6: the pause shortcut is in Help.
+		var help66: String = str(ui.get_help_text()) if ui.has_method("get_help_text") else ""
+		if help66.find("Pause: P or Space") < 0:
+			t066_ok = false
+			failures.append("T-066: Help does not list the pause shortcut")
+		# Clean up.
+		grid.remove_building(cell66)
+		instance.business_timers.erase(cell66)
+		instance.building_stock.erase(cell66)
+		instance.money = save_money66
+		ts.set_speed(save_speed66)
+		ts.set_paused(save_paused66)
+		if "auto_pause_enabled" in ui:
+			ui.auto_pause_enabled = save_auto66
+		_t057_clear_passers(passerbys)
+		instance.clear_resident_entities()
+		ui._process(0.0)
+	if t066_ok:
+		print("T-066 AC-1 PASS")
+
 	for m in t057_markers:
 		print(m)
 	for m in t058_markers:
