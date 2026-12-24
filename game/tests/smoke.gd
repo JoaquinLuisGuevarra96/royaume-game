@@ -4267,6 +4267,93 @@ func _init():
 	if t088_ok:
 		print("T-088 AC-1 PASS")
 
+	# T-089: developer overlay for the road path and the cart route (F1).
+	var t089_ok: bool = true
+	if instance == null or ui == null or grid == null or ts == null:
+		t089_ok = false
+		failures.append("T-089: instance, UI, grid or time missing")
+	else:
+		var t89_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		var t89_stock: Dictionary = instance.building_stock.duplicate(true)
+		var t89_timers: Dictionary = instance.business_timers.duplicate(true)
+		var t89_money: int = instance.money
+		var t89_expenses: int = instance.total_expenses
+		var t89_income: int = instance.total_income
+		var t89_slot: int = instance.current_slot
+		var t89_debug: bool = instance.debug_mode
+		var t89_hover: Vector2i = instance.hover_cell
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		instance.business_timers.clear()
+		var farm89 := Vector2i(2, 10)
+		var brew89 := Vector2i(4, 10)
+		grid.place_building(farm89, "farm")
+		grid.place_building(brew89, "brewery")
+		instance.add_building_stock(farm89, "grain", 6)
+		instance.money = 100
+		instance.debug_mode = true
+		instance.hover_cell = brew89
+		ui._process(0.0)
+		var road89: int = 0
+		var cart89: int = 0
+		var road89_points: int = 0
+		for ln in ui._debug_lines:
+			if not ln.visible:
+				continue
+			if ln.default_color == ui.DEBUG_ROAD_COLOR:
+				road89 += 1
+				road89_points = ln.points.size()
+			elif ln.default_color == ui.DEBUG_CART_COLOR:
+				cart89 += 1
+		if road89 != 1:
+			t089_ok = false
+			failures.append("T-089: no road path line for the hovered brewery")
+		if road89_points != 4:
+			t089_ok = false
+			failures.append("T-089: road path line has the wrong number of points")
+		if cart89 != 0:
+			t089_ok = false
+			failures.append("T-089: a cart route is drawn with no carts")
+		# A live cart route is drawn.
+		instance.business_timers[brew89] = float(instance.BREWERY_INTERVAL) - 1.0
+		instance._process(2.0)
+		ui._process(0.0)
+		cart89 = 0
+		for ln in ui._debug_lines:
+			if ln.visible and ln.default_color == ui.DEBUG_CART_COLOR:
+				cart89 += 1
+		if instance.get_haul_count() != 1 or cart89 != 1:
+			t089_ok = false
+			failures.append("T-089: the cart route is not drawn")
+		# F1 off hides every line.
+		instance.debug_mode = false
+		ui._process(0.0)
+		for ln in ui._debug_lines:
+			if ln.visible:
+				t089_ok = false
+				failures.append("T-089: path lines stay visible with debug off")
+				break
+		# The overlay text names the colors.
+		var txt89: String = str(instance.get_debug_overlay_text())
+		if txt89.find("cyan") < 0 or txt89.find("carts=") < 0:
+			t089_ok = false
+			failures.append("T-089: the debug overlay text has no path legend")
+		instance.debug_mode = t89_debug
+		instance.hover_cell = t89_hover
+		instance.clear_carts()
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t89_buildings)
+		instance.building_stock = t89_stock.duplicate(true)
+		instance.business_timers = t89_timers.duplicate(true)
+		instance.money = t89_money
+		instance.total_expenses = t89_expenses
+		instance.total_income = t89_income
+		instance.current_slot = t89_slot
+		ui._process(0.0)
+	if t089_ok:
+		print("T-089 AC-1 PASS")
+
 	for m in t057_markers:
 		print(m)
 	for m in t058_markers:

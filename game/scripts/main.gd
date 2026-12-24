@@ -936,7 +936,7 @@ func get_debug_overlay_text() -> String:
 	if g != null and g.has_method("get_placed"):
 		grid_cells = g.get_placed().size()
 	var research: String = current_research if current_research != "" else "none"
-	return "Debug: grid=%d buildings=%d passerbys=%d pop=%d money=%d research=%s caravan=%s" % [grid_cells, building_count, get_passerby_count(), population, money, research, "yes" if caravan_present else "no"]
+	return "Debug: grid=%d buildings=%d passerbys=%d pop=%d money=%d research=%s caravan=%s carts=%d\nPaths (F1): yellow road to supplier, cyan cart route" % [grid_cells, building_count, get_passerby_count(), population, money, research, "yes" if caravan_present else "no", economy.hauls.size()]
 
 func import_ale(n: int = 1) -> bool:
 	if n <= 0 or not caravan_present:
