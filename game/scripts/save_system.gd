@@ -49,6 +49,7 @@ func save_game(slot: int = -1) -> bool:
 		"worker_assignments": assignments_arr,
 		"building_stock": main.economy._building_stock_save(),
 		"business_timers": main.economy._business_timers_array(),
+		"hauls": main.economy._hauls_save(),
 		"market_ale_stock": main.market_ale_stock,
 		"market_food_stock": main.market_food_stock,
 		"tax_timer": main.tax_timer,
@@ -182,6 +183,11 @@ func load_game(slot: int = -1) -> bool:
 		for e in parsed["business_timers"]:
 			var tcell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
 			main.business_timers[tcell] = float(e.get("t", 0.0))
+	# T-087: carts in flight. Old saves load no carts.
+	if parsed.has("hauls") and parsed["hauls"] is Array:
+		main.economy._load_hauls(parsed["hauls"])
+	else:
+		main.economy._load_hauls([])
 	main.market_ale_stock = int(parsed.get("market_ale_stock", main.market_ale_stock))
 	main.market_food_stock = int(parsed.get("market_food_stock", main.market_food_stock))
 	main.tax_timer = float(parsed.get("tax_timer", main.tax_timer))

@@ -140,6 +140,9 @@ const MARKET_DAY_STALL_FEE := 10
 var economy: Economy = Economy.new()
 var save_system: SaveSystem = SaveSystem.new()
 
+# T-087: carts that carry goods along the roads. One node per live haul.
+var cart_nodes: Dictionary = {}  # haul id -> Node3D
+
 var building_stock: Dictionary:
 	get: return economy.building_stock
 	set(v): economy.building_stock = v
@@ -458,6 +461,7 @@ func demolish_building(cell: Vector2i) -> bool:
 	inn_states.erase(cell)
 	economy.building_stock.erase(cell)
 	economy.business_timers.erase(cell)
+	economy.remove_hauls_at(cell)
 	worker_assignments.erase(cell)
 	if not god_mode and refund > 0:
 		money += refund
@@ -592,6 +596,7 @@ func on_building_removed(cell: Vector2i) -> void:
 	inn_states.erase(cell)
 	economy.building_stock.erase(cell)
 	economy.business_timers.erase(cell)
+	economy.remove_hauls_at(cell)
 	worker_assignments.erase(cell)
 
 # T-076: per-building inn state helpers.
@@ -1011,6 +1016,48 @@ func take_good(good: String, amount: int) -> int:
 
 func get_business_def(btype: String) -> Dictionary:
 	return economy.get_business_def(btype)
+
+# T-087: local goods movement. Carts carry goods along the roads.
+func get_haul_count() -> int:
+	return economy.hauls.size()
+
+func get_haul_block_reason(cell: Vector2i, good: String) -> String:
+	return economy.haul_block_reason(cell, good)
+
+# Keeps one cart node per live haul and drops the nodes of finished hauls.
+func sync_carts() -> void:
+	var container := get_node_or_null("Carts")
+	if container == null:
+		container = Node3D.new()
+		container.name = "Carts"
+		add_child(container)
+	var seen: Array = []
+	for h in economy.hauls:
+		var id: int = int(h.get("id", 0))
+		seen.append(id)
+		var node = cart_nodes.get(id)
+		if node == null or not is_instance_valid(node):
+			node = load("res://scripts/cart.gd").new()
+			container.add_child(node)
+			cart_nodes[id] = node
+		node.position = economy.get_haul_position(h)
+		if node.has_method("set_good"):
+			node.set_good(str(h.get("good", "")))
+	for id in cart_nodes.keys():
+		if seen.has(id):
+			continue
+		var old = cart_nodes[id]
+		if is_instance_valid(old):
+			old.queue_free()
+		cart_nodes.erase(id)
+
+func clear_carts() -> void:
+	economy.hauls.clear()
+	for id in cart_nodes.keys():
+		var node = cart_nodes[id]
+		if is_instance_valid(node):
+			node.queue_free()
+	cart_nodes.clear()
 
 func _get_buildings_ref() -> Dictionary:
 	return economy._get_buildings_ref()
@@ -1606,8 +1653,12 @@ func _process(delta: float) -> void:
 		if consumption_timer >= CONSUMPTION_INTERVAL:
 			consumption_timer -= CONSUMPTION_INTERVAL
 			_run_consumption()
+		# T-087: carts move along the roads and deliver their load on arrival. This
+		# runs before production so a cart ordered this frame starts next frame.
+		economy._process_hauls(delta * ts.speed)
 		# Generic business production (T-030): the farm, the brewery and future businesses.
 		economy._process_businesses(delta * ts.speed)
+		sync_carts()
 		# Performance pass (T-033): refresh cached building counts at most every 0.5 s.
 		_building_count_timer += delta * ts.speed
 		if not _building_counts_valid or _building_count_timer >= BUILDING_COUNT_REFRESH:

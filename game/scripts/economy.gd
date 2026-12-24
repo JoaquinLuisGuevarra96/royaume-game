@@ -9,6 +9,15 @@ var building_stock: Dictionary = {}
 # Generic business timers: Vector2i (business cell) -> float.
 var business_timers: Dictionary = {}
 
+# Local goods movement (T-087): carts carry goods along the roads.
+# One haul job = {id, good, amount, from, to, path, seg, t}.
+const HAUL_SPEED := 2.0      # cells per second of game time
+const HAUL_LOAD := 4         # goods a single cart carries
+const MAX_HAULS := 12        # live carts cap, to protect the frame time
+const HAUL_CELL_SIZE := 64.0 # matches grid_map.CELL_SIZE
+var hauls: Array = []
+var _next_haul_id: int = 1
+
 func _get_grid() -> Node:
 	if main == null:
 		return null
@@ -96,6 +105,207 @@ func pull_stock(to_cell: Vector2i, good: String, amount: int) -> int:
 			add_building_stock(to_cell, good, moved)
 		return moved
 	return 0
+
+# ---- local goods movement (T-087) ----
+# A road path joins two buildings when both have a clear column to the fixed main
+# road. Waypoints: the source, its road gate, the target road gate, the target.
+func get_road_path(from_cell: Vector2i, to_cell: Vector2i) -> Array:
+	var g = _get_grid()
+	if g == null or not g.has_method("get_reach_problem"):
+		return []
+	if from_cell == to_cell:
+		return []
+	if g.get_reach_problem(from_cell) != "" or g.get_reach_problem(to_cell) != "":
+		return []
+	if not g.has_method("get_road_row"):
+		return []
+	var road_row: int = int(g.get_road_row())
+	var raw: Array = [from_cell, Vector2i(from_cell.x, road_row), Vector2i(to_cell.x, road_row), to_cell]
+	var path: Array = [raw[0]]
+	for i in range(1, raw.size()):
+		if raw[i] != path[path.size() - 1]:
+			path.append(raw[i])
+	return path
+
+func get_road_path_length(path: Array) -> float:
+	var total: float = 0.0
+	for i in range(1, path.size()):
+		var a: Vector2i = path[i - 1]
+		var b: Vector2i = path[i]
+		total += absf(float(a.x - b.x)) + absf(float(a.y - b.y))
+	return total
+
+func has_pending_haul(to_cell: Vector2i, good: String) -> bool:
+	for h in hauls:
+		if h["to"] == to_cell and str(h["good"]) == good:
+			return true
+	return false
+
+# Nearest building that has the good and a road path to the destination.
+func find_road_supplier(cell: Vector2i, good: String) -> Vector2i:
+	var best: Vector2i = Vector2i(-1, -1)
+	var best_dist: float = 1e9
+	for other in building_stock:
+		if other == cell or get_building_stock(other, good) <= 0:
+			continue
+		var path: Array = get_road_path(other, cell)
+		if path.size() < 2:
+			continue
+		var d: float = get_road_path_length(path)
+		if d < best_dist:
+			best_dist = d
+			best = other
+	return best
+
+# Order a cart. The goods leave the source at once and arrive when the cart does.
+func request_haul(to_cell: Vector2i, good: String, amount: int) -> bool:
+	if amount <= 0 or hauls.size() >= MAX_HAULS:
+		return false
+	if has_pending_haul(to_cell, good):
+		return false
+	var source: Vector2i = find_road_supplier(to_cell, good)
+	if source == Vector2i(-1, -1):
+		return false
+	var path: Array = get_road_path(source, to_cell)
+	if path.size() < 2:
+		return false
+	var load: int = min(amount, min(HAUL_LOAD, get_building_stock(source, good)))
+	if load <= 0:
+		return false
+	take_building_stock(source, good, load)
+	hauls.append({
+		"id": _next_haul_id,
+		"good": good,
+		"amount": load,
+		"from": source,
+		"to": to_cell,
+		"path": path,
+		"seg": 0,
+		"t": 0.0,
+	})
+	_next_haul_id += 1
+	return true
+
+func get_haul_position(haul: Dictionary) -> Vector3:
+	var path: Array = haul.get("path", [])
+	if path.is_empty():
+		return Vector3.ZERO
+	var seg: int = clampi(int(haul.get("seg", 0)), 0, path.size() - 1)
+	var a: Vector2i = path[seg]
+	var b: Vector2i = path[mini(seg + 1, path.size() - 1)]
+	var t: float = clampf(float(haul.get("t", 0.0)), 0.0, 1.0)
+	var cx: float = lerpf(float(a.x), float(b.x), t)
+	var cy: float = lerpf(float(a.y), float(b.y), t)
+	return Vector3(cx * HAUL_CELL_SIZE + HAUL_CELL_SIZE * 0.5, 0.0, cy * HAUL_CELL_SIZE + HAUL_CELL_SIZE * 0.5)
+
+func _process_hauls(delta: float) -> void:
+	if hauls.is_empty() or delta <= 0.0:
+		return
+	var done_ids: Array = []
+	for h in hauls:
+		var path: Array = h["path"]
+		var seg: int = int(h["seg"])
+		var t: float = float(h["t"])
+		var step: float = HAUL_SPEED * delta
+		while step > 0.0 and seg < path.size() - 1:
+			var a: Vector2i = path[seg]
+			var b: Vector2i = path[seg + 1]
+			var seg_len: float = absf(float(a.x - b.x)) + absf(float(a.y - b.y))
+			if seg_len <= 0.0:
+				seg += 1
+				t = 0.0
+				continue
+			var remain: float = (1.0 - t) * seg_len
+			if step < remain:
+				t += step / seg_len
+				step = 0.0
+			else:
+				step -= remain
+				seg += 1
+				t = 0.0
+		h["seg"] = seg
+		h["t"] = t
+		if seg >= path.size() - 1:
+			done_ids.append(h["id"])
+	if done_ids.is_empty():
+		return
+	var keep: Array = []
+	for h in hauls:
+		if done_ids.has(h["id"]):
+			add_building_stock(h["to"], str(h["good"]), int(h["amount"]))
+		else:
+			keep.append(h)
+	hauls = keep
+
+# Plain reason for the UI: "" means no problem.
+func haul_block_reason(cell: Vector2i, good: String) -> String:
+	if has_pending_haul(cell, good):
+		return "cart on the way"
+	if get_building_stock(cell, good) > 0:
+		return ""
+	if find_road_supplier(cell, good) != Vector2i(-1, -1):
+		return "cart loading"
+	return "no road to " + good
+
+# Drop the carts that touch a removed building. Their load is lost.
+func remove_hauls_at(cell: Vector2i) -> void:
+	var keep: Array = []
+	for h in hauls:
+		if h["from"] == cell or h["to"] == cell:
+			continue
+		keep.append(h)
+	hauls = keep
+
+func _hauls_save() -> Array:
+	var arr: Array = []
+	for h in hauls:
+		var path_arr: Array = []
+		for c in h["path"]:
+			path_arr.append({"x": c.x, "y": c.y})
+		var from_cell: Vector2i = h["from"]
+		var to_cell: Vector2i = h["to"]
+		arr.append({
+			"id": int(h["id"]),
+			"good": str(h["good"]),
+			"amount": int(h["amount"]),
+			"from_x": from_cell.x,
+			"from_y": from_cell.y,
+			"to_x": to_cell.x,
+			"to_y": to_cell.y,
+			"path": path_arr,
+			"seg": int(h["seg"]),
+			"t": float(h["t"]),
+		})
+	return arr
+
+func _load_hauls(arr: Array) -> void:
+	hauls.clear()
+	_next_haul_id = 1
+	for e in arr:
+		if not (e is Dictionary):
+			continue
+		var good: String = str(e.get("good", ""))
+		if not main.GOODS.has(good):
+			continue
+		var path: Array = []
+		if e.has("path") and e["path"] is Array:
+			for c in e["path"]:
+				if c is Dictionary:
+					path.append(Vector2i(int(c.get("x", 0)), int(c.get("y", 0))))
+		if path.size() < 2:
+			continue
+		var id: int = int(e.get("id", _next_haul_id))
+		hauls.append({
+			"id": id,
+			"good": good,
+			"amount": maxi(0, int(e.get("amount", 0))),
+			"from": Vector2i(int(e.get("from_x", 0)), int(e.get("from_y", 0))),
+			"to": Vector2i(int(e.get("to_x", 0)), int(e.get("to_y", 0))),
+			"path": path,
+			"seg": clampi(int(e.get("seg", 0)), 0, path.size() - 1),
+			"t": clampf(float(e.get("t", 0.0)), 0.0, 1.0),
+		})
+		_next_haul_id = maxi(_next_haul_id, id + 1)
 
 # ---- good helpers ----
 func get_good_stock(good: String) -> int:
@@ -218,8 +428,8 @@ func _run_business_cycle(cell: Vector2i, def: Dictionary) -> bool:
 			return false
 	for good in inputs:
 		var need: int = cap - get_building_stock(cell, good)
-		if need > 0:
-			pull_stock(cell, good, need)
+		if need > 0 and not has_pending_haul(cell, good):
+			request_haul(cell, good, need)
 	for good in inputs:
 		if get_building_stock(cell, good) < int(inputs[good]):
 			return false

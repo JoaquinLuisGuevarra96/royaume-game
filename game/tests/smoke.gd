@@ -3917,11 +3917,15 @@ func _init():
 			t065_ok = false
 			failures.append("T-065: brewery produced or paid upkeep without grain")
 		# AC-2: grain moves from farm stock to brewery stock before ale is made.
+		# T-087: a cart carries it now, so let the trip finish first.
 		instance.building_stock.clear()
 		instance.add_building_stock(farm_a65, "grain", 3)
 		instance.business_timers.clear()
 		instance.business_timers[brew65] = float(instance.BREWERY_INTERVAL) - 1.0
 		instance.money = 100
+		instance._process(2.0)
+		instance._process(4.0)
+		instance.business_timers[brew65] = float(instance.BREWERY_INTERVAL) - 1.0
 		instance._process(2.0)
 		if instance.get_building_stock(farm_a65, "grain") != 0 or instance.get_building_stock(brew65, "ale") != 1:
 			t065_ok = false
@@ -3982,6 +3986,138 @@ func _init():
 		ts.set_speed(t65_saved_speed)
 	if t065_ok:
 		print("T-065 AC-1 PASS")
+
+	# T-087: local goods movement. Goods travel along the roads by cart.
+	var t087_ok: bool = true
+	if instance == null or ui == null or grid == null or ts == null:
+		t087_ok = false
+		failures.append("T-087: instance, UI, grid or time missing")
+	else:
+		var t87_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		var t87_stock: Dictionary = instance.building_stock.duplicate(true)
+		var t87_timers: Dictionary = instance.business_timers.duplicate(true)
+		var t87_money: int = instance.money
+		var t87_expenses: int = instance.total_expenses
+		var t87_income: int = instance.total_income
+		var t87_slot: int = instance.current_slot
+		var t87_population: int = instance.population
+		var t87_consumption: float = instance.consumption_timer
+		var t87_paused: bool = ts.paused
+		var t87_speed: float = ts.speed
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		instance.business_timers.clear()
+		instance.population = 0
+		instance.consumption_timer = 0.0
+		ts.set_paused(false)
+		ts.set_speed(1.0)
+		var farm87 := Vector2i(2, 10)
+		var brew87 := Vector2i(4, 10)
+		grid.place_building(farm87, "farm")
+		grid.place_building(brew87, "brewery")
+		# AC-1: a road path joins two buildings that reach the main road.
+		var path87: Array = instance.economy.get_road_path(farm87, brew87)
+		if path87.size() < 2 or instance.economy.get_road_path_length(path87) <= 0.0:
+			t087_ok = false
+			failures.append("T-087: no road path between two reachable buildings")
+		# AC-2: the brewery orders a cart instead of taking the grain at once.
+		instance.add_building_stock(farm87, "grain", 6)
+		instance.money = 100
+		instance.business_timers.clear()
+		instance.business_timers[brew87] = float(instance.BREWERY_INTERVAL) - 1.0
+		instance._process(2.0)
+		if instance.get_haul_count() != 1:
+			t087_ok = false
+			failures.append("T-087: the brewery did not order a cart")
+		if instance.get_building_stock(brew87, "grain") != 0:
+			t087_ok = false
+			failures.append("T-087: the grain arrived without travel time")
+		if instance.get_building_stock(farm87, "grain") != 2:
+			t087_ok = false
+			failures.append("T-087: the cart did not take its load from the farm")
+		var carts87 = instance.get_node_or_null("Carts")
+		if carts87 == null or instance.cart_nodes.size() != 1:
+			t087_ok = false
+			failures.append("T-087: no cart is drawn in the town")
+		# AC-3: the brewery waits while the cart is on the road.
+		instance._process(1.0)
+		if instance.get_building_stock(brew87, "grain") != 0 or instance.get_building_stock(brew87, "ale") != 0:
+			t087_ok = false
+			failures.append("T-087: the brewery produced before the cart arrived")
+		# AC-4: the goods arrive after the trip and the cart is removed.
+		instance._process(3.0)
+		if instance.get_building_stock(brew87, "grain") != 4:
+			t087_ok = false
+			failures.append("T-087: the cart load did not arrive at the brewery")
+		if instance.get_haul_count() != 0 or instance.cart_nodes.size() != 0:
+			t087_ok = false
+			failures.append("T-087: the finished cart was not removed")
+		# AC-5: no road path means no cart and no stock taken.
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		instance.business_timers.clear()
+		grid.place_building(farm87, "farm")
+		grid.place_building(brew87, "brewery")
+		grid.place_building(Vector2i(4, 9), "inn")
+		instance.add_building_stock(farm87, "grain", 5)
+		instance.money = 100
+		instance.business_timers[brew87] = float(instance.BREWERY_INTERVAL) - 1.0
+		instance._process(2.0)
+		if instance.get_haul_count() != 0:
+			t087_ok = false
+			failures.append("T-087: a cart was ordered with no road path")
+		if instance.get_building_stock(farm87, "grain") != 5:
+			t087_ok = false
+			failures.append("T-087: goods left the farm with no road path")
+		var reason87: String = instance.get_haul_block_reason(brew87, "grain")
+		if reason87.find("no road") < 0:
+			t087_ok = false
+			failures.append("T-087: the no road reason is missing")
+		var info87: String = str(ui.get_hover_info(brew87)) if ui.has_method("get_hover_info") else ""
+		if info87.find("no road to grain") < 0:
+			t087_ok = false
+			failures.append("T-087: hover info does not show the no road reason")
+		# AC-6: save and load keep a cart in flight.
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		instance.business_timers.clear()
+		grid.place_building(farm87, "farm")
+		grid.place_building(brew87, "brewery")
+		instance.add_building_stock(farm87, "grain", 6)
+		instance.money = 100
+		instance.business_timers[brew87] = float(instance.BREWERY_INTERVAL) - 1.0
+		instance._process(2.0)
+		if not instance.save_game(3) or not instance.load_game(3):
+			t087_ok = false
+			failures.append("T-087: save/load failed")
+		elif instance.get_haul_count() != 1:
+			t087_ok = false
+			failures.append("T-087: the cart in flight did not persist across save/load")
+		else:
+			instance._process(5.0)
+			if instance.get_building_stock(brew87, "grain") != 4:
+				t087_ok = false
+				failures.append("T-087: the saved cart did not deliver after load")
+		if FileAccess.file_exists("user://save_3.json"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save_3.json"))
+		instance.clear_carts()
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t87_buildings)
+		instance.building_stock = t87_stock.duplicate(true)
+		instance.business_timers = t87_timers.duplicate(true)
+		instance.money = t87_money
+		instance.total_expenses = t87_expenses
+		instance.total_income = t87_income
+		instance.current_slot = t87_slot
+		instance.population = t87_population
+		instance.consumption_timer = t87_consumption
+		ts.set_paused(t87_paused)
+		ts.set_speed(t87_speed)
+	if t087_ok:
+		print("T-087 AC-1 PASS")
 
 	for m in t057_markers:
 		print(m)
