@@ -14,6 +14,7 @@ var business_timers: Dictionary = {}
 const HAUL_SPEED := 2.0      # cells per second of game time
 const HAUL_LOAD := 4         # goods a single cart carries
 const MAX_HAULS := 12        # live carts cap, to protect the frame time
+const HOUSE_LARDER_TARGET := 4 # T-088: a house keeps this much ale and food
 const HAUL_CELL_SIZE := 64.0 # matches grid_map.CELL_SIZE
 var hauls: Array = []
 var _next_haul_id: int = 1
@@ -79,11 +80,20 @@ func get_total_stock(good: String) -> int:
 		total += int(s.get(good, 0))
 	return total
 
+# T-088: houses keep a larder, so they are never a source of goods for others.
+func _is_supplier_cell(cell: Vector2i) -> bool:
+	var buildings: Dictionary = _get_buildings_ref()
+	if not buildings.has(cell):
+		return false
+	return str(buildings[cell]) != "housing"
+
 func find_nearest_with_stock(cell: Vector2i, good: String) -> Vector2i:
 	var best: Vector2i = Vector2i(-1, -1)
 	var best_dist: float = 1e9
 	for other in building_stock:
 		if other == cell:
+			continue
+		if not _is_supplier_cell(other):
 			continue
 		if get_building_stock(other, good) <= 0:
 			continue
@@ -148,6 +158,8 @@ func find_road_supplier(cell: Vector2i, good: String) -> Vector2i:
 	for other in building_stock:
 		if other == cell or get_building_stock(other, good) <= 0:
 			continue
+		if not _is_supplier_cell(other):
+			continue
 		var path: Array = get_road_path(other, cell)
 		if path.size() < 2:
 			continue
@@ -178,6 +190,35 @@ func request_haul(to_cell: Vector2i, good: String, amount: int) -> bool:
 		"good": good,
 		"amount": load,
 		"from": source,
+		"to": to_cell,
+		"path": path,
+		"seg": 0,
+		"t": 0.0,
+	})
+	_next_haul_id += 1
+	return true
+
+# T-088: explicit delivery (used by restock). The fee buys the goods, so the
+# source stock is not touched; only the road and the destination room matter.
+func order_delivery(from_cell: Vector2i, to_cell: Vector2i, good: String, amount: int) -> bool:
+	if amount <= 0 or hauls.size() >= MAX_HAULS:
+		return false
+	if not main.GOODS.has(good):
+		return false
+	if has_pending_haul(to_cell, good):
+		return false
+	var room: int = int(main.GOOD_STOCK_CAP) - get_building_stock(to_cell, good)
+	if room <= 0:
+		return false
+	var path: Array = get_road_path(from_cell, to_cell)
+	if path.size() < 2:
+		return false
+	var load: int = mini(amount, room)
+	hauls.append({
+		"id": _next_haul_id,
+		"good": good,
+		"amount": load,
+		"from": from_cell,
 		"to": to_cell,
 		"path": path,
 		"seg": 0,
@@ -325,7 +366,7 @@ func add_good(good: String, amount: int) -> int:
 	var cap = main.GOOD_STOCK_CAP
 	var target: Vector2i = Vector2i(-1, -1)
 	for cell in building_stock:
-		if get_building_stock(cell, good) < cap:
+		if get_building_stock(cell, good) < cap and _is_supplier_cell(cell):
 			target = cell
 			break
 	if target == Vector2i(-1, -1):

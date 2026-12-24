@@ -675,13 +675,19 @@ func _init():
 		var scell0 := Vector2i(20, 8)
 		if grid != null and grid.has_method("place_building"):
 			grid.place_building(scell0, "inn")
+			# T-088: restock sends carts from a market, so one is needed.
+			grid.place_building(Vector2i(20, 10), "market")
+		instance.clear_carts()
 		var stock_pre_money: int = instance.money
 		if not instance.restock_inn():
 			failures.append("restock_inn failed with enough money")
 		elif instance.money != stock_pre_money - 20:
 			failures.append("restock cost not deducted (20)")
-		elif instance.get_good_stock("ale") != 5 or instance.get_good_stock("food") != 5:
-			failures.append("restock did not add 5 to each stock")
+		elif instance.get_good_stock("ale") != 0 or instance.get_good_stock("food") != 0:
+			failures.append("restock added stock without travel time")
+		instance._process(2.0)
+		if instance.get_good_stock("ale") != 5 or instance.get_good_stock("food") != 5:
+			failures.append("restock cart did not bring 5 to each stock")
 		instance.money = 0
 		if instance.restock_inn():
 			failures.append("restock allowed without money")
@@ -751,9 +757,13 @@ func _init():
 		var r81_c2 := Vector2i(21, 8)
 		grid.place_building(r81_c1, "inn")
 		grid.place_building(r81_c2, "inn")
+		# T-088: restock sends carts from a market.
+		grid.place_building(Vector2i(20, 10), "market")
+		instance.clear_carts()
 		# AC-1: town-wide restock serves all inns.
 		var r81_money_before: int = instance.money
 		if instance.restock_inn():
+			instance._process(2.0)
 			if instance.money == r81_money_before - 40 and instance.get_building_stock(r81_c1, "ale") >= 5 and instance.get_building_stock(r81_c1, "food") >= 5 and instance.get_building_stock(r81_c2, "ale") >= 5 and instance.get_building_stock(r81_c2, "food") >= 5:
 				t081_markers.append("T-081 AC-1 PASS")
 			else:
@@ -788,6 +798,7 @@ func _init():
 				failures.append("T-081 AC-3: second restock cost wrong")
 			else:
 				t081_markers.append("T-081 AC-3 PASS")
+		instance.clear_carts()
 		# AC-4: partial stock (ale at cap, food empty).
 		instance.building_stock.clear()
 		instance.money = 500
@@ -795,14 +806,16 @@ func _init():
 		var r81_partial_money: int = instance.money
 		if not instance.restock_inn(r81_c1):
 			failures.append("T-081 AC-4: partial restock refused")
-		elif instance.get_building_stock(r81_c1, "ale") != 40:
-			failures.append("T-081 AC-4: ale changed at cap")
-		elif instance.get_building_stock(r81_c1, "food") < 1:
-			failures.append("T-081 AC-4: food not added on partial")
-		elif instance.money != r81_partial_money - 20:
-			failures.append("T-081 AC-4: partial restock cost wrong")
 		else:
-			t081_markers.append("T-081 AC-4 PASS")
+			instance._process(2.0)
+			if instance.get_building_stock(r81_c1, "ale") != 40:
+				failures.append("T-081 AC-4: ale changed at cap")
+			elif instance.get_building_stock(r81_c1, "food") < 1:
+				failures.append("T-081 AC-4: food not added on partial")
+			elif instance.money != r81_partial_money - 20:
+				failures.append("T-081 AC-4: partial restock cost wrong")
+			else:
+				t081_markers.append("T-081 AC-4 PASS")
 		instance.building_stock.clear()
 		# Print markers.
 		for m in t081_markers:
@@ -924,21 +937,27 @@ func _init():
 			failures.append("employed count wrong (expected all residents)")
 		if instance.get_unemployed_count() != 0:
 			failures.append("unemployed count wrong (expected 0)")
-		# consumption timer
+		# consumption timer: T-088 residents eat from the larder of their house.
 		instance.population = 4
 		instance.building_stock.clear()
-		instance.add_building_stock(Vector2i(0, 0), "ale", 10)
-		instance.add_building_stock(Vector2i(0, 0), "food", 10)
-		instance.happiness = 50.0
-		instance.money = 0
-		instance.consumption_timer = 59.0
-		var time_sys = instance._get_time() if instance.has_method("_get_time") else null
-		if time_sys != null:
-			time_sys.paused = false
-			time_sys.speed = 1.0
-		instance._process(2.0)
-		if instance.get_good_stock("ale") >= 10 or instance.get_good_stock("food") >= 10:
-			failures.append("consumption did not drain stock")
+		instance.clear_carts()
+		var house_cell := Vector2i(5, 10)
+		grid.remove_building(house_cell)
+		if not grid.place_building(house_cell, "housing"):
+			failures.append("consumption test: house placement failed")
+		else:
+			instance.add_building_stock(house_cell, "ale", 10)
+			instance.add_building_stock(house_cell, "food", 10)
+			instance.happiness = 50.0
+			instance.money = 0
+			instance.consumption_timer = 59.0
+			var time_sys = instance._get_time() if instance.has_method("_get_time") else null
+			if time_sys != null:
+				time_sys.paused = false
+				time_sys.speed = 1.0
+			instance._process(2.0)
+			if instance.get_building_stock(house_cell, "ale") != 9 or instance.get_building_stock(house_cell, "food") != 9:
+				failures.append("consumption did not drain the house larder")
 
 	# Behavior: farm building (T-017).
 	if instance.has_method("get_farm_count") and grid != null and grid.has_method("place_building"):
@@ -4118,6 +4137,135 @@ func _init():
 		ts.set_speed(t87_speed)
 	if t087_ok:
 		print("T-087 AC-1 PASS")
+
+	# T-088: the cart rule covers resident consumption and player restock.
+	var t088_ok: bool = true
+	if instance == null or ui == null or grid == null or ts == null:
+		t088_ok = false
+		failures.append("T-088: instance, UI, grid or time missing")
+	else:
+		var t88_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		var t88_stock: Dictionary = instance.building_stock.duplicate(true)
+		var t88_timers: Dictionary = instance.business_timers.duplicate(true)
+		var t88_money: int = instance.money
+		var t88_expenses: int = instance.total_expenses
+		var t88_income: int = instance.total_income
+		var t88_slot: int = instance.current_slot
+		var t88_population: int = instance.population
+		var t88_consumption: float = instance.consumption_timer
+		var t88_happiness: float = instance.happiness
+		var t88_paused: bool = ts.paused
+		var t88_speed: float = ts.speed
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		instance.business_timers.clear()
+		ts.set_paused(false)
+		ts.set_speed(1.0)
+		var farm88 := Vector2i(2, 10)
+		var house88 := Vector2i(6, 10)
+		var market88 := Vector2i(9, 8)
+		var inn88 := Vector2i(12, 8)
+		grid.place_building(farm88, "farm")
+		grid.place_building(house88, "housing")
+		grid.place_building(market88, "market")
+		grid.place_building(inn88, "inn")
+		instance.add_building_stock(market88, "ale", 20)
+		instance.add_building_stock(market88, "food", 20)
+		# AC-1: a house with an empty larder orders carts; it does not eat at once.
+		instance.population = 4
+		instance.happiness = 50.0
+		instance.consumption_timer = 59.0
+		instance._process(2.0)
+		if not instance.economy.has_pending_haul(house88, "ale") or not instance.economy.has_pending_haul(house88, "food"):
+			t088_ok = false
+			failures.append("T-088: a hungry house did not order food and ale by cart")
+		if instance.get_building_stock(house88, "ale") != 0 or instance.get_building_stock(house88, "food") != 0:
+			t088_ok = false
+			failures.append("T-088: house food arrived without travel time")
+		if instance.happiness >= 50.0:
+			t088_ok = false
+			failures.append("T-088: a hungry house did not lower happiness")
+		# AC-2: the carts arrive and fill the larder to the target.
+		instance._process(3.0)
+		if instance.get_building_stock(house88, "ale") != instance.economy.HOUSE_LARDER_TARGET:
+			t088_ok = false
+			failures.append("T-088: the ale cart did not fill the house larder")
+		if instance.get_building_stock(house88, "food") != instance.economy.HOUSE_LARDER_TARGET:
+			t088_ok = false
+			failures.append("T-088: the food cart did not fill the house larder")
+		if instance.get_haul_count() != 0:
+			t088_ok = false
+			failures.append("T-088: a house cart stayed on the road after delivery")
+		# AC-3: a house is never a supplier, even with grain in its larder.
+		instance.building_stock.clear()
+		instance.clear_carts()
+		instance.add_building_stock(house88, "grain", 5)
+		var brew88 := Vector2i(14, 10)
+		grid.place_building(brew88, "brewery")
+		instance.business_timers.clear()
+		instance.business_timers[brew88] = float(instance.BREWERY_INTERVAL) - 1.0
+		instance.money = 100
+		instance._process(2.0)
+		if instance.get_building_stock(brew88, "grain") != 0 or instance.get_haul_count() != 0:
+			t088_ok = false
+			failures.append("T-088: a brewery took grain from a house larder")
+		if instance.get_building_stock(house88, "grain") != 5:
+			t088_ok = false
+			failures.append("T-088: a house larder supplied another building")
+		# AC-4: restock needs a market and a road; the fee is charged at once.
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		instance.business_timers.clear()
+		instance.money = 200
+		var inn88b := Vector2i(14, 10)
+		grid.place_building(inn88b, "inn")
+		if instance.restock_inn(inn88b):
+			t088_ok = false
+			failures.append("T-088: restock worked with no market")
+		if instance.money != 200 or instance.get_haul_count() != 0:
+			t088_ok = false
+			failures.append("T-088: a refused restock took money or sent a cart")
+		grid.place_building(Vector2i(14, 9), "housing")
+		grid.place_building(market88, "market")
+		if instance.restock_inn(inn88b):
+			t088_ok = false
+			failures.append("T-088: restock worked with no road to the market")
+		if instance.money != 200:
+			t088_ok = false
+			failures.append("T-088: a refused restock took money")
+		grid.remove_building(Vector2i(14, 9))
+		if not instance.restock_inn(inn88b):
+			t088_ok = false
+			failures.append("T-088: restock with a market and a road failed")
+		elif instance.money != 180:
+			t088_ok = false
+			failures.append("T-088: restock cost is not 20")
+		if instance.get_building_stock(inn88b, "ale") != 0 or instance.get_haul_count() != 2:
+			t088_ok = false
+			failures.append("T-088: restock stock arrived at once or no carts were sent")
+		# AC-5: the restock goods arrive by cart after the trip.
+		instance._process(4.0)
+		if instance.get_building_stock(inn88b, "ale") != 5 or instance.get_building_stock(inn88b, "food") != 5:
+			t088_ok = false
+			failures.append("T-088: restock carts did not deliver 5 to each good")
+		instance.clear_carts()
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t88_buildings)
+		instance.building_stock = t88_stock.duplicate(true)
+		instance.business_timers = t88_timers.duplicate(true)
+		instance.money = t88_money
+		instance.total_expenses = t88_expenses
+		instance.total_income = t88_income
+		instance.current_slot = t88_slot
+		instance.population = t88_population
+		instance.consumption_timer = t88_consumption
+		instance.happiness = t88_happiness
+		ts.set_paused(t88_paused)
+		ts.set_speed(t88_speed)
+	if t088_ok:
+		print("T-088 AC-1 PASS")
 
 	for m in t057_markers:
 		print(m)
