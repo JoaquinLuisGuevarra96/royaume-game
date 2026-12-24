@@ -8,6 +8,8 @@ const PASSERBY_SCRIPT = preload("res://scripts/passerby.gd")
 var road_z := 8.0 * 64.0 + 32.0
 var _timer := 0.0
 var _wish_index := 0
+# T-053: each visitor gets a name, shown on hover.
+var _name_index := 0
 
 var main_node: Node
 var time_sys: Node
@@ -47,6 +49,10 @@ func spawn_one(wanted_type: String = "") -> Node3D:
 	else:
 		p.wanted_type = WISHES[_wish_index % WISHES.size()]
 		_wish_index += 1
+	# T-053: name the visitor from the shared name list.
+	if main_node != null and main_node.has_method("get_person_name"):
+		p.person_name = str(main_node.get_person_name(_name_index))
+		_name_index += 1
 	if main_node != null:
 		p.grid = grid
 		if main_node.has_method("on_passerby_visited"):

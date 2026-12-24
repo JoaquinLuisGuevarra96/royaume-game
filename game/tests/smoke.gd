@@ -4354,6 +4354,63 @@ func _init():
 	if t089_ok:
 		print("T-089 AC-1 PASS")
 
+	# T-053: hovering a person shows their name, origin, home, job, needs and wants.
+	var t053_ok: bool = true
+	if instance == null or ui == null or grid == null or passerbys == null:
+		t053_ok = false
+		failures.append("T-053: instance, UI, grid or spawner missing")
+	elif not instance.has_method("get_person_info_for_cell") or not ui.has_method("get_person_hover_info"):
+		t053_ok = false
+		failures.append("T-053: person hover helpers missing")
+	else:
+		var t53_cell := Vector2i(3, 12)
+		var t53_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		_t057_clear_grid(grid)
+		_t057_clear_passers(passerbys)
+		instance.clear_resident_entities()
+		instance.residents = []
+		instance.next_resident_id = 1
+		instance.building_stock.clear()
+		var rid53: int = instance.add_resident("passerby", "elder")
+		if instance.get_resident_by_id(rid53).get("name", "") == "":
+			t053_ok = false
+			failures.append("T-053: resident record has no name")
+		instance.assign_resident_housing(rid53, t53_cell)
+		instance.assign_resident_job(rid53, "farm")
+		instance.economy.add_building_stock(t53_cell, "ale", 1)
+		var rent53 = instance.spawn_resident_entity(Vector2(float(t53_cell.x) * 64.0 + 32.0, float(t53_cell.y) * 64.0 + 32.0), 2)
+		if rent53 == null or int(rent53.get("resident_id")) != rid53:
+			t053_ok = false
+			failures.append("T-053: resident entity is not linked to the resident record")
+		var rtxt53: String = str(ui.get_person_hover_info(t53_cell))
+		for part53 in ["Alice", "elder", "passerby", "home (3,12)", "job farm", "ale 1/4", "wants ale and food"]:
+			if rtxt53.find(part53) < 0:
+				t053_ok = false
+				failures.append("T-053: resident hover text misses %s: %s" % [part53, rtxt53])
+		if str(ui.get_person_hover_info(Vector2i(0, 0))) != "":
+			t053_ok = false
+			failures.append("T-053: person hover text with no person near")
+		# A visitor shows a name, a wish, and no home or job.
+		instance.clear_resident_entities()
+		var vis53 = passerbys.spawn_one("inn")
+		if vis53 == null:
+			t053_ok = false
+			failures.append("T-053: spawn_one returned null")
+		else:
+			vis53.position = Vector3(float(t53_cell.x) * 64.0 + 32.0, 0.0, float(t53_cell.y) * 64.0 + 32.0)
+			var vtxt53: String = str(ui.get_person_hover_info(t53_cell))
+			if vtxt53.find("visitor") < 0 or vtxt53.find("wants inn") < 0 or vtxt53.find("home none") < 0:
+				t053_ok = false
+				failures.append("T-053: visitor hover text wrong: " + vtxt53)
+		_t057_clear_passers(passerbys)
+		instance.clear_resident_entities()
+		instance.residents = []
+		instance.building_stock.clear()
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t53_buildings)
+	if t053_ok:
+		print("T-053 AC-1 PASS")
+
 	for m in t057_markers:
 		print(m)
 	for m in t058_markers:

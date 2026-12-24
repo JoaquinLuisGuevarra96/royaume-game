@@ -33,6 +33,8 @@ var time_sys: Node = null
 var _visited := false
 var _manual_move := false
 var wanted_type := "inn"
+# T-053: visitor name, shown on hover.
+var person_name := "Stranger"
 var target_cell := Vector2i(-1, -1)
 var _target_resolved := false
 var tex: Texture2D = null

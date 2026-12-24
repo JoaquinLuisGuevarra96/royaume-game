@@ -31,6 +31,13 @@ var resident_needs_food: int = 0
 var resident_needs_drink: int = 0
 # T-053: unmet needs tracking.
 var resident_unmet_houses: int = 0
+# T-053: person names for hover info. Residents and visitors share the list.
+const PERSON_NAMES := [
+	"Alice", "Willem", "Agnes", "Hugh", "Maud", "Geoffrey",
+	"Edith", "Roger", "Isabel", "Walter", "Juliana", "Ralph",
+]
+# T-053: how near the mouse ground point must be to count as a hover on a person.
+const PERSON_HOVER_RADIUS := 40.0
 
 # Values system (T-036, hexagonal). Town-level scores (0..100) for six axes.
 var values: ValuesSystem = ValuesSystem.new()
@@ -1144,8 +1151,12 @@ func get_resident_capacity() -> int:
 func add_resident(origin: String = "passerby", age: String = "adult") -> int:
 	var rid: int = next_resident_id
 	next_resident_id += 1
-	residents.append({"id": rid, "origin": origin, "age": age, "housing_cell": Vector2i(-1, -1), "employed_building": ""})
+	residents.append({"id": rid, "name": get_person_name(rid - 1), "origin": origin, "age": age, "housing_cell": Vector2i(-1, -1), "employed_building": ""})
 	return rid
+
+# T-053: one shared name list for residents and visitors.
+func get_person_name(index: int) -> String:
+	return str(PERSON_NAMES[posmod(index, PERSON_NAMES.size())])
 
 func get_resident_record_count() -> int:
 	return residents.size()
@@ -1199,7 +1210,7 @@ func get_resident_entity_count() -> int:
 			alive += 1
 	return alive
 
-func spawn_resident_entity(pos: Vector2 = Vector2(64.0, 64.0), dir_index: int = 2) -> Node:
+func spawn_resident_entity(pos: Vector2 = Vector2(64.0, 64.0), dir_index: int = 2, resident_id: int = -1) -> Node:
 	var container: Node = get_node_or_null("Residents")
 	if container == null:
 		container = self
@@ -1208,6 +1219,10 @@ func spawn_resident_entity(pos: Vector2 = Vector2(64.0, 64.0), dir_index: int = 
 	r.time_sys = get_node_or_null("TimeSystem")
 	var g = _get_grid()
 	r.grid = g
+	# T-053: link the moving person to a resident record so hover shows real data.
+	if resident_id < 0:
+		resident_id = _unlinked_resident_id()
+	r.resident_id = resident_id
 	r.set_direction_8(dir_index)
 	container.add_child(r)
 	resident_entities.append(r)
@@ -1223,8 +1238,95 @@ func _resident_entities_save() -> Array:
 	var out: Array = []
 	for e in resident_entities:
 		if is_instance_valid(e):
-			out.append({"x": int(e.position.x), "z": int(e.position.z)})
+			out.append({"x": int(e.position.x), "z": int(e.position.z), "id": int(e.get("resident_id")) if e.get("resident_id") != null else -1})
 	return out
+
+# T-053: the first resident record that no live entity shows yet, or -1.
+func _unlinked_resident_id() -> int:
+	for r in residents:
+		var rid: int = int(r.get("id", -1))
+		var linked: bool = false
+		for e in resident_entities:
+			if is_instance_valid(e) and e.get("resident_id") != null and int(e.get("resident_id")) == rid:
+				linked = true
+				break
+		if not linked:
+			return rid
+	return -1
+
+# T-053: a resident's hover text: name, age, origin, home, job, needs and wants.
+func get_resident_person_info(rid: int) -> String:
+	var rec: Dictionary = get_resident_by_id(rid)
+	if rec.is_empty():
+		return ""
+	var nm: String = str(rec.get("name", get_person_name(rid - 1)))
+	var age: String = str(rec.get("age", "adult"))
+	var origin: String = str(rec.get("origin", "unknown"))
+	var home: Vector2i = rec.get("housing_cell", Vector2i(-1, -1))
+	var home_text: String = "none"
+	var need_text: String = "none"
+	var want_text: String = "none"
+	if home != Vector2i(-1, -1):
+		home_text = "(%d,%d)" % [home.x, home.y]
+		var target: int = int(economy.HOUSE_LARDER_TARGET)
+		var ale: int = economy.get_building_stock(home, "ale")
+		var food: int = economy.get_building_stock(home, "food") + economy.get_building_stock(home, "grain")
+		need_text = "ale %d/%d, food %d/%d" % [ale, target, food, target]
+		if ale < target and food < target:
+			want_text = "ale and food"
+		elif ale < target:
+			want_text = "ale"
+		elif food < target:
+			want_text = "food"
+	var job: String = str(rec.get("employed_building", ""))
+	if job == "":
+		job = "unemployed"
+	return "%s - %s, from %s, home %s, job %s | needs %s, wants %s" % [nm, age, origin, home_text, job, need_text, want_text]
+
+# T-053: hover text for one moving person: resident info or a visitor's wish.
+func get_person_info(node: Node) -> String:
+	if node == null:
+		return ""
+	var rid = node.get("resident_id")
+	if rid != null:
+		return get_resident_person_info(int(rid))
+	var want = node.get("wanted_type")
+	if want == null:
+		return ""
+	var vname = node.get("person_name")
+	var nm: String = str(vname) if vname != null else "Stranger"
+	return "%s - visitor from outside, home none, job none | wants %s" % [nm, str(want)]
+
+# T-053: the people a hover can pick: resident entities and live visitors.
+func _person_nodes() -> Array:
+	var out: Array = []
+	for e in resident_entities:
+		if is_instance_valid(e):
+			out.append(e)
+	var sp = get_node_or_null("Passerbys")
+	if sp != null:
+		for c in sp.get_children():
+			if c is Node3D:
+				out.append(c)
+	return out
+
+# T-053: info for the person nearest a ground point, or "" when none is near.
+func get_person_info_near(world_pos: Vector3, radius: float = PERSON_HOVER_RADIUS) -> String:
+	var best: Node3D = null
+	var best_d: float = radius
+	for n in _person_nodes():
+		var d: float = Vector2(n.position.x - world_pos.x, n.position.z - world_pos.z).length()
+		if d <= best_d:
+			best_d = d
+			best = n
+	if best == null:
+		return ""
+	return get_person_info(best)
+
+# T-053: info for the person on a cell, or "" when none is near.
+func get_person_info_for_cell(cell: Vector2i) -> String:
+	var centre := Vector3(float(cell.x) * 64.0 + 32.0, 0.0, float(cell.y) * 64.0 + 32.0)
+	return get_person_info_near(centre)
 
 # Values system (T-036, hexagonal).
 func get_values() -> Dictionary:
