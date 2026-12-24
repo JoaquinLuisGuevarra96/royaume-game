@@ -24,6 +24,7 @@ You are the town leader. You found the town from scratch on empty land next to a
 - Technology tree: 20 techs across agriculture, construction, industry, trade, and social.
 - Developer tools: debug overlay (F1), dashboard (F2), god mode (F3/F4).
 - Save and load: multiple local save slots with autosave.
+- Town tools: demolish buildings, trade panel (market and caravans), daily event log.
 
 ## Folders
 
@@ -52,10 +53,13 @@ You are the town leader. You found the town from scratch on empty land next to a
 
 ## Controls
 
-- Mouse: place buildings, pan the camera.
-- B: budget view.
-- T: tech tree.
-- K: toggle sound.
+- Mouse: place buildings, pan with right or middle drag, zoom with the wheel.
+- WASD or arrow keys: move the map. + or -: zoom. Q or E: turn the view 45 degrees.
+- P or Space: pause. 1, 2, 4: game speed.
+- Build: I inn, V tavern, M market, H housing, G farm, L counting house, J courthouse. Town Hall and Brewery are in the Buildings menu.
+- O: restock inns. S: sell produce. U: curfew. Esc: cancel build or leave the inn view.
+- Enter: view inside the hovered inn. F5: save and load. F6: trade. F9: daily log. F10: help.
+- B: budget view. T: tech tree. K: toggle sound.
 - F1: debug overlay. F2: dashboard. F3: god mode. F4: grant money (god mode).
 
 ## Releases

@@ -166,6 +166,16 @@ var caravan_arrival_timer: float = 0.0
 var market_day_active: bool = false
 var last_market_day: int = 0
 
+# T-067: demolish buildings. Instant removal, half the build cost back.
+const DEMOLISH_REFUND_PERCENT := 50
+
+# T-068: daily event log. One entry per finished in-game day.
+var day_log: Array = []
+var day_events: Array = []
+var _day_log_day: int = 1
+var _day_log_income_mark: int = 0
+var _day_log_expense_mark: int = 0
+
 # Developer tools (Phase 12, T-020): runtime-only state, not persisted.
 var debug_mode: bool = false
 var god_mode: bool = false
@@ -235,6 +245,7 @@ func _ready() -> void:
 	save_system.main = self
 	grid = get_node_or_null("GridMap")
 	time_sys = get_node_or_null("TimeSystem")
+	_reset_day_log_tracking()
 	audio_player = AudioStreamPlayer.new()
 	add_child(audio_player)
 	audio_player.volume_db = 0.0
@@ -415,6 +426,47 @@ func try_place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	_building_counts_valid = false
 	_sync_worker_assignments()
 	play_sfx("build")
+	# T-068: log the building in today's events.
+	record_event("Built %s" % btype.capitalize())
+	return true
+
+# T-067: demolish a placed building. Instant, with half the build cost back.
+func can_demolish(cell: Vector2i) -> bool:
+	var g = _get_grid()
+	return g != null and ("buildings" in g) and g.buildings.has(cell)
+
+func get_demolish_refund(cell: Vector2i) -> int:
+	var g = _get_grid()
+	if g == null or not ("buildings" in g) or not g.buildings.has(cell):
+		return 0
+	var btype: String = str(g.buildings[cell])
+	return int(get_building_cost(btype) * DEMOLISH_REFUND_PERCENT / 100)
+
+func demolish_building(cell: Vector2i) -> bool:
+	var g = _get_grid()
+	if g == null or not g.has_method("remove_building") or not ("buildings" in g):
+		return false
+	if not g.buildings.has(cell):
+		play_sfx("denied")
+		return false
+	if micro_view_active and micro_view_cell == cell:
+		exit_micro_view()
+	var btype: String = str(g.buildings[cell])
+	var refund: int = get_demolish_refund(cell)
+	g.remove_building(cell)
+	# T-067: clean per-building state (also done by on_building_removed).
+	inn_states.erase(cell)
+	economy.building_stock.erase(cell)
+	economy.business_timers.erase(cell)
+	worker_assignments.erase(cell)
+	if not god_mode and refund > 0:
+		money += refund
+		total_income += refund
+	_building_counts_valid = false
+	_sync_worker_assignments()
+	play_sfx("build")
+	# T-068: log the demolition in today's events.
+	record_event("Demolished %s" % btype.capitalize())
 	return true
 
 # T-077: reason why a cell cannot be built on (empty string = allowed).
@@ -536,7 +588,11 @@ func on_building_placed(cell: Vector2i, btype: String) -> void:
 	pass
 
 func on_building_removed(cell: Vector2i) -> void:
+	# T-067: clean all per-building state so the tile can be reused.
 	inn_states.erase(cell)
+	economy.building_stock.erase(cell)
+	economy.business_timers.erase(cell)
+	worker_assignments.erase(cell)
 
 # T-076: per-building inn state helpers.
 func _ensure_inn_state(cell: Vector2i) -> Dictionary:
@@ -728,6 +784,7 @@ func is_caravan_present() -> bool:
 func on_caravan_arrived() -> void:
 	caravan_present = true
 	caravan_visit_timer = CARAVAN_VISIT_DURATION
+	record_event("Caravan arrived")
 
 func is_market_day() -> bool:
 	return market_day_active
@@ -1380,6 +1437,45 @@ func get_restock_amount() -> int:
 func get_budget() -> Dictionary:
 	return {"income": total_income, "expenses": total_expenses, "net": total_income - total_expenses}
 
+# T-068: daily event log helpers.
+func _reset_day_log_tracking() -> void:
+	var ts = _get_time()
+	_day_log_day = int(ts.day) if ts != null else 1
+	_day_log_income_mark = total_income
+	_day_log_expense_mark = total_expenses
+	day_events = []
+
+func record_event(text: String) -> void:
+	if text == "" or day_events.has(text):
+		return
+	day_events.append(text)
+
+func get_day_log() -> Array:
+	return day_log.duplicate(true)
+
+func get_current_day_summary() -> Dictionary:
+	var inc: int = total_income - _day_log_income_mark
+	var exp: int = total_expenses - _day_log_expense_mark
+	return {"day": _day_log_day, "income": inc, "expenses": exp, "net": inc - exp, "events": day_events.duplicate()}
+
+func _finalize_day(prev_day: int) -> void:
+	var inc: int = total_income - _day_log_income_mark
+	var exp: int = total_expenses - _day_log_expense_mark
+	var events: Array = day_events.duplicate()
+	# T-068: record shortages seen at the end of the day.
+	if economy.get_good_stock("ale") <= 0 and not events.has("Low ale"):
+		events.append("Low ale")
+	if economy.get_good_stock("food") + economy.get_good_stock("grain") <= 0 and not events.has("Low food"):
+		events.append("Low food")
+	if economy.get_good_stock("grain") <= 0 and not events.has("Low grain"):
+		events.append("Low grain")
+	if money < 20 and not events.has("Low money"):
+		events.append("Low money")
+	day_log.append({"day": prev_day, "income": inc, "expenses": exp, "net": inc - exp, "events": events})
+	_day_log_income_mark = total_income
+	_day_log_expense_mark = total_expenses
+	day_events = []
+
 func get_techs() -> Dictionary:
 	return TECHS
 
@@ -1470,6 +1566,12 @@ func _process(delta: float) -> void:
 		hover_cell = g_hover.screen_to_cell(get_viewport().get_mouse_position())
 	# Caravan supply runs with game time; paused or no TimeSystem = no supply.
 	var ts = _get_time()
+	# T-068: close each finished day and start a new log entry.
+	if ts != null and int(ts.day) != _day_log_day:
+		while _day_log_day < int(ts.day):
+			var prev_day: int = _day_log_day
+			_day_log_day += 1
+			_finalize_day(prev_day)
 	if ts != null and not ts.paused:
 		# Inn rework v2 (T-044): guests leave after one night.
 		if ts.day != inn_last_reset_day:
@@ -1497,6 +1599,7 @@ func _process(delta: float) -> void:
 			market_day_active = true
 			money += MARKET_DAY_STALL_FEE
 			total_income += MARKET_DAY_STALL_FEE
+			record_event("Market day")
 		elif current_day % MARKET_DAY_INTERVAL != 0:
 			market_day_active = false
 		consumption_timer += delta * ts.speed
@@ -1545,6 +1648,8 @@ func _process(delta: float) -> void:
 	research_hours_left -= delta * ts.speed * get_research_speed_multiplier() / 60.0
 	if research_hours_left <= 0.0:
 		researched.append(current_research)
+		if TECHS.has(current_research):
+			record_event("Researched %s" % str(TECHS[current_research].get("name", current_research)))
 		current_research = ""
 		research_hours_left = 0.0
 		play_sfx("research")
