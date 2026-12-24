@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.3.0](https://github.com/JoaquinLuisGuevarra96/royaume-game/compare/royaume-v0.2.0...royaume-v0.3.0) (2026-12-24)
+
+
+### Features
+
+* **3d:** convert grid, camera and actors to 3D (T-070) ([#13](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/13)) ([c9f0767](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/c9f07672484059350dffacf08106577a89edcc6f))
+* **buildings:** contextual per-building actions (T-076) ([#27](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/27)) ([f72eb56](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/f72eb565ab9e2953d3ca13d13d7d23140d536d79))
+* **build:** placement hologram preview with validity color (T-077) ([#28](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/28)) ([c3bf793](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/c3bf79330166f77621156e48c0756aa636120a1a))
+* **camera:** mouse drag pan and help listing (T-069) ([75ff346](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/75ff346cb5d7e6e11d785ce2f67df5bce261125f))
+* **economy:** cart refills house larders and restock (T-088) ([#46](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/46)) ([3052f76](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/3052f76c4ae8dd24887de0ecc19cb65ce76775a3))
+* **economy:** move goods along roads by cart (T-087) ([#45](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/45)) ([f37190f](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/f37190f770e3c9dcfadb01da0de018bf5a50a576))
+* **inn:** rework inn with buildable rooms and lodging economy (T-044) ([#1](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/1)) ([b5746c1](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/b5746c1ca41410c9977acd36c46ef324eb8d3e08))
+* **passerby:** give passerbys a building wish and path to it ([#3](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/3)) ([6880830](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/68808302e354b35e9d8efe4fa096732ec9b6c1e2))
+* **restock:** restock every inn, not just the first; no charge at cap (T-081) ([#24](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/24)) ([6298a73](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/6298a73326d756b2b7e30a197a949522aa17c0a6))
+* **save:** add save slots, previews and clear load errors ([#20](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/20)) ([5d0fb4b](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/5d0fb4b1db228948df6e66ba110af14eaf52c494))
+* **spawn:** day/night and weather factors for passerby rate (T-061) ([ae7c790](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/ae7c790e8f277d0af050937dd51ab4e1189e797c))
+* **spawn:** day/night and weather factors for passerby rate (T-061) ([dd26413](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/dd26413bbf7b9162b1d3038a2f13b0e4b14b79fd))
+* **tutorial:** teach goods and stocks, add skip option (T-046) ([64b2c1d](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/64b2c1db3b2dd3806aeefc9fc5292bae8db29e1d))
+* **tutorial:** teach goods and stocks, add skip option (T-046) ([ff0a23b](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/ff0a23bc972bb2fa4dd36bed2a09af5e5b64bea8))
+* **ui:** auto-pause on new alert (T-071) ([#36](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/36)) ([86a8d36](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/86a8d36c744ad02c0c0302e52b934f8b5351aa25))
+* **ui:** building info panel on hover (T-078) ([#29](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/29)) ([a33aa07](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/a33aa072db87cd3aec0704e545c770c0a171dfb4))
+* **ui:** demolish, trade panel and daily event log ([94ba71b](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/94ba71b0a29fb4e589a8a7917abb3ea24251cbbf))
+* **ui:** developer overlay for road paths and cart routes (T-089) ([#47](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/47)) ([f2857b9](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/f2857b9f7744b9a37502a8aaec93b1f0c716e2f9))
+* **ui:** goal and next-step panel after tutorial (T-082) ([#30](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/30)) ([6fd2314](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/6fd231404803cdf3bb7c4102bd0347caa1850323))
+* **ui:** pause-and-plan mode with clear PAUSED state (T-066) ([#43](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/43)) ([864ea23](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/864ea23ab436bba850c81544733de3a34c2af3b5))
+* **ui:** show early-game goal and progress (T-045) ([c02913b](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/c02913be00b14e284228d1633b0c63be111b3631))
+* **ui:** show early-game goal and progress (T-045) ([08e8665](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/08e8665394934c3642224c4d3ba0bd0e31c9e8b6))
+* **ui:** show floating income at visited buildings (T-047 first slice) ([febf313](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/febf313eb81f7c7e145b85898b3df38e30d85c82))
+* **ui:** split Buildings and Actions into tabs (T-063) ([8ac0229](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/8ac02292316295c371ee263849faaf5ee1a1c913))
+* **ui:** split Buildings and Actions into tabs (T-063) ([89c21b1](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/89c21b1bb2d33718074890f942dc7b318e15dd6a))
+* **ui:** stock display, alerts and warning markers (T-047) ([#12](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/12)) ([1735c8c](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/1735c8c61214c9af5ecb74784fca88689f8b9ad9))
+* **ui:** visible coin feedback and avoid panel overlap (T-064) ([f8a67ca](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/f8a67ca06d3b7d323dc135b6e1db24c7c2ef2dba))
+* **ui:** visible coin feedback and avoid panel overlap (T-064) ([9d65d28](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/9d65d28e61bda12b9e44dbacd2004f385aada712))
+* **view:** add inn micro view with Enter and Back to town ([#22](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/22)) ([8825a0f](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/8825a0ff2b1d5dcde9159a4ea22f914e4a96ddf1))
+
+
+### Bug Fixes
+
+* **3d:** curve camera pitch with zoom like DST ([#16](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/16)) ([cfb4235](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/cfb4235367e7bf8315bd6d15a61a815197c30ee3))
+* **3d:** ease zoom with ease-out cubic and focus on cursor ([#17](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/17)) ([7c5d1d5](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/7c5d1d5c3cbc8b2f7c645dbedc18b7c5cf6252db))
+* **3d:** make 3D materials and sprites unshaded ([#14](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/14)) ([7826412](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/782641231c711a8b0297f2fcb2c465a147da9a17))
+* **3d:** map camera pitch linearly to zoom distance ([#18](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/18)) ([fb32a85](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/fb32a85b484a7906b9fb4a0712864c0b06e35342))
+* **3d:** orbit camera around pivot, curve zoom, ground actor feet ([#15](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/15)) ([61c33c0](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/61c33c0bcb1afa701891d89a3317b73d3440b52f))
+* **camera:** zoom on screen center instead of mouse cursor ([#21](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/21)) ([cdc43d7](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/cdc43d76cdfedb4c8a46b8a68ca6442fd7f7adc9))
+* **render:** use alpha cut on passerby and building sprites (T-080) ([#25](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/25)) ([1442b29](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/1442b29baae913f51d97458666a8aea2ae8eb099))
+* **residency:** one rule - Town Hall required for new residents (T-085) ([#33](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/33)) ([7128612](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/71286129f52269533fadb342a82358e420594f0c))
+* **save:** reset passerbys on load; residents persist (T-084) ([#32](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/32)) ([437dcac](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/437dcac2834a05b9d9d0846eee956985e946f7b5))
+* **tutorial:** expand text to explain goods, stocks, passerbys and income ([73502f1](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/73502f124fe54e88c1237dfc4e08cbbdb2173e83))
+* **tutorial:** expand text to explain goods, stocks, passerbys and income ([597c818](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/597c818ca80da0e0a90204ebb43b3f2d45e5f206))
+* **ui:** keep sprites upright, stop ground clicks painting dirt, move Tech panel right ([987a2ba](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/987a2ba0d7b4960a11301e3f89da373703b34d73))
+* **ui:** keep sprites upright, stop ground clicks painting dirt, move Tech panel right ([f48bc10](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/f48bc10ce3fac684b6c99e9da7e6800f43c4145d))
+* **ui:** keep warning throttle when there are no warnings ([4ff2da9](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/4ff2da907cb6dfa7ef5e6b81d41be7ec147c7104))
+* **ui:** panels, layout and overlap (T-079) ([#26](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/26)) ([8c64ee6](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/8c64ee6dd6e21cfa98e48ed1eb6fdbdea1c5698e))
+* **ui:** speed scaling, camera rotation, zoning removal and clearer UI ([#4](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/4)) ([b04a419](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/b04a4193ea94c0354486bae6f156801f3e6c5acd))
+* **ui:** warning markers stay above buildings at any zoom (T-083) ([#31](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/31)) ([74a91d4](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/74a91d48de959bc67d6d0818ad14340312dc38da))
+
 ## [0.2.0](https://github.com/JoaquinLuisGuevarra96/Royaume/compare/royaume-v0.1.0...royaume-v0.2.0) (2026-12-17)
 
 
