@@ -3864,6 +3864,125 @@ func _init():
 	if t066_ok:
 		print("T-066 AC-1 PASS")
 
+	# T-065: per-building stock. Each building keeps its own stock, production
+	# pulls input from another building or stops, output cap stops production,
+	# hover info shows stock, and save/load keeps each building's stock.
+	var t065_ok: bool = true
+	if instance == null or ui == null or grid == null or ts == null:
+		t065_ok = false
+		failures.append("T-065: instance, UI, grid or time missing")
+	else:
+		var t65_saved_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		var t65_saved_stock: Dictionary = instance.building_stock.duplicate(true)
+		var t65_saved_timers: Dictionary = instance.business_timers.duplicate(true)
+		var t65_saved_money: int = instance.money
+		var t65_saved_expenses: int = instance.total_expenses
+		var t65_saved_income: int = instance.total_income
+		var t65_saved_slot: int = instance.current_slot
+		var t65_saved_population: int = instance.population
+		var t65_saved_consumption: float = instance.consumption_timer
+		var t65_saved_paused: bool = ts.paused
+		var t65_saved_speed: float = ts.speed
+		_t057_clear_grid(grid)
+		instance.building_stock.clear()
+		instance.business_timers.clear()
+		instance.population = 0
+		instance.consumption_timer = 0.0
+		ts.set_paused(false)
+		ts.set_speed(1.0)
+		var farm_a65 := Vector2i(2, 10)
+		var farm_b65 := Vector2i(3, 10)
+		var brew65 := Vector2i(4, 10)
+		var inn65 := Vector2i(5, 10)
+		grid.place_building(farm_a65, "farm")
+		grid.place_building(farm_b65, "farm")
+		grid.place_building(brew65, "brewery")
+		grid.place_building(inn65, "inn")
+		# AC-1: buildings keep separate stock; the total is their sum.
+		instance.add_building_stock(farm_a65, "grain", 4)
+		instance.add_building_stock(farm_b65, "grain", 2)
+		if instance.get_building_stock(farm_a65, "grain") != 4 or instance.get_building_stock(farm_b65, "grain") != 2:
+			t065_ok = false
+			failures.append("T-065: buildings did not keep separate stock")
+		if instance.get_good_stock("grain") != 6:
+			t065_ok = false
+			failures.append("T-065: total stock is not the sum of building stocks")
+		# AC-2: no input anywhere stops the brewery (no ale, no upkeep).
+		instance.building_stock.clear()
+		instance.money = 100
+		instance.business_timers.clear()
+		instance.business_timers[brew65] = float(instance.BREWERY_INTERVAL) - 1.0
+		instance._process(2.0)
+		if instance.get_building_stock(brew65, "ale") != 0 or instance.money != 100:
+			t065_ok = false
+			failures.append("T-065: brewery produced or paid upkeep without grain")
+		# AC-2: grain moves from farm stock to brewery stock before ale is made.
+		instance.building_stock.clear()
+		instance.add_building_stock(farm_a65, "grain", 3)
+		instance.business_timers.clear()
+		instance.business_timers[brew65] = float(instance.BREWERY_INTERVAL) - 1.0
+		instance.money = 100
+		instance._process(2.0)
+		if instance.get_building_stock(farm_a65, "grain") != 0 or instance.get_building_stock(brew65, "ale") != 1:
+			t065_ok = false
+			failures.append("T-065: grain did not move from farm to brewery for ale")
+		if instance.money != 100 - instance.BREWERY_UPKEEP:
+			t065_ok = false
+			failures.append("T-065: brewery did not pay upkeep for a valid cycle")
+		# AC-3: full output stock stops production and keeps the input.
+		instance.building_stock.clear()
+		instance.add_building_stock(brew65, "grain", 3)
+		instance.add_building_stock(brew65, "ale", instance.GOOD_STOCK_CAP)
+		instance.business_timers.clear()
+		instance.business_timers[brew65] = float(instance.BREWERY_INTERVAL) - 1.0
+		instance.money = 100
+		instance._process(2.0)
+		if instance.get_building_stock(brew65, "grain") != 3 or instance.get_building_stock(brew65, "ale") != instance.GOOD_STOCK_CAP or instance.money != 100:
+			t065_ok = false
+			failures.append("T-065: full output cap did not stop the brewery")
+		# AC-4: hover info shows per-building stock.
+		instance.building_stock.clear()
+		instance.add_building_stock(brew65, "grain", 2)
+		instance.add_building_stock(brew65, "ale", 1)
+		instance.add_building_stock(inn65, "ale", 5)
+		instance.add_building_stock(inn65, "food", 4)
+		var brew_info65: String = str(ui.get_hover_info(brew65)) if ui.has_method("get_hover_info") else ""
+		var inn_info65: String = str(ui.get_hover_info(inn65)) if ui.has_method("get_hover_info") else ""
+		if brew_info65.find("Brewery") < 0 or brew_info65.find("stock: grain 2, ale 1") < 0:
+			t065_ok = false
+			failures.append("T-065: brewery hover info does not show building stock")
+		if inn_info65.find("Inn") < 0 or inn_info65.find("stock: ale 5, food 4") < 0:
+			t065_ok = false
+			failures.append("T-065: inn hover info does not show building stock")
+		# AC-6: save and load keep each building's stock.
+		instance.building_stock.clear()
+		instance.add_building_stock(farm_a65, "grain", 7)
+		instance.add_building_stock(brew65, "ale", 4)
+		instance.add_building_stock(inn65, "food", 2)
+		if not instance.save_game(2) or not instance.load_game(2):
+			t065_ok = false
+			failures.append("T-065: save/load failed")
+		elif instance.get_building_stock(farm_a65, "grain") != 7 or instance.get_building_stock(brew65, "ale") != 4 or instance.get_building_stock(inn65, "food") != 2:
+			t065_ok = false
+			failures.append("T-065: per-building stock did not persist across save/load")
+		if FileAccess.file_exists("user://save_2.json"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save_2.json"))
+		# Restore the state used by earlier checks.
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t65_saved_buildings)
+		instance.building_stock = t65_saved_stock.duplicate(true)
+		instance.business_timers = t65_saved_timers.duplicate(true)
+		instance.money = t65_saved_money
+		instance.total_expenses = t65_saved_expenses
+		instance.total_income = t65_saved_income
+		instance.current_slot = t65_saved_slot
+		instance.population = t65_saved_population
+		instance.consumption_timer = t65_saved_consumption
+		ts.set_paused(t65_saved_paused)
+		ts.set_speed(t65_saved_speed)
+	if t065_ok:
+		print("T-065 AC-1 PASS")
+
 	for m in t057_markers:
 		print(m)
 	for m in t058_markers:
