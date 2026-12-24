@@ -1265,30 +1265,54 @@ func get_employed_count() -> int:
 func get_unemployed_count() -> int:
 	return get_resident_count() - get_employed_count()
 
+# T-088: residents eat from the larder of their house. A cart brings more from a
+# road-reachable building; a house with no road stays hungry.
+func _get_housing_cells() -> Array:
+	var g = _get_grid()
+	if g == null or not g.has_method("get_buildings"):
+		return []
+	var cells: Array = []
+	for cell in g.buildings:
+		if str(g.buildings[cell]) == "housing":
+			cells.append(cell)
+	cells.sort()
+	return cells
+
+func _refill_house_larder(cell: Vector2i, good: String) -> void:
+	var target: int = economy.HOUSE_LARDER_TARGET
+	var have: int = economy.get_building_stock(cell, good)
+	if good == "food":
+		have += economy.get_building_stock(cell, "grain")
+	if have >= target:
+		return
+	economy.request_haul(cell, good, target - have)
+
 func _run_consumption() -> void:
 	var residents: int = get_resident_count()
 	if residents <= 0:
 		resident_needs_food = 0
 		resident_needs_drink = 0
 		return
-	var demand: int = max(1, residents / 4)
-	resident_needs_drink = demand
-	resident_needs_food = demand
-	# Ale and food come from building stock; grain counts as food for residents.
-	var total_ale: int = economy.get_good_stock("ale")
-	var total_food: int = economy.get_good_stock("food") + economy.get_good_stock("grain")
-	var had_stock: bool = total_ale >= demand and total_food >= demand
-	if had_stock:
-		# Drain from virtual then building stocks.
-		economy.take_good("ale", demand)
-		var rem_food: int = demand
-		var tf: int = economy.take_good("food", rem_food)
-		rem_food -= tf
-		if rem_food > 0:
-			economy.take_good("grain", rem_food)
-		happiness = min(happiness + 0.5, 100.0)
-	else:
-		happiness = max(happiness - 1.0, 0.0)
+	var houses: Array = _get_housing_cells()
+	var demand: int = 1  # one ale and one food per house each tick
+	resident_needs_drink = demand * houses.size()
+	resident_needs_food = demand * houses.size()
+	var served_houses: int = 0
+	for cell in houses:
+		var got_ale: int = economy.take_building_stock(cell, "ale", demand)
+		var got_food: int = economy.take_building_stock(cell, "food", demand)
+		if got_food < demand:
+			got_food += economy.take_building_stock(cell, "grain", demand - got_food)
+		if got_ale >= demand and got_food >= demand:
+			served_houses += 1
+		# Order the next load by cart.
+		_refill_house_larder(cell, "ale")
+		_refill_house_larder(cell, "food")
+	if not houses.is_empty():
+		if served_houses == houses.size():
+			happiness = min(happiness + 0.5, 100.0)
+		elif served_houses == 0:
+			happiness = max(happiness - 1.0, 0.0)
 	var employed: int = get_employed_count()
 	money += employed * RENT_PER_RESIDENT
 	total_income += employed * RENT_PER_RESIDENT
@@ -1428,51 +1452,72 @@ func _show_income_at(cell: Vector2i, amount: int) -> void:
 	if ui != null and ui.has_method("show_income_at"):
 		ui.show_income_at(cell, amount)
 
-func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
-	# Determine target inns.
+# T-088: restock is a cart trip from a market to each inn. The fee is charged at
+# once; the ale and the food arrive when the carts do.
+func _restock_targets(cell: Vector2i) -> Array:
 	var targets: Array = []
 	var g = _get_grid()
+	if g == null or not g.has_method("get_buildings"):
+		return targets
 	if cell != Vector2i(-1, -1):
-		# Restock a single inn at the given cell.
-		if g != null and g.has_method("get_buildings"):
-			var buildings: Dictionary = g.get_buildings()
-			if buildings.has(cell) and str(buildings[cell]) == "inn":
-				targets.append(cell)
-		if targets.is_empty():
-			play_sfx("denied")
-			return false
-	else:
-		# Town-wide: restock every inn.
-		if g != null and g.has_method("get_buildings_array"):
-			for b in g.get_buildings_array():
-				if b is Dictionary and str(b.get("type", "")) == "inn":
-					targets.append(Vector2i(int(b.get("x", 0)), int(b.get("y", 0))))
-		if targets.is_empty():
-			play_sfx("denied")
-			return false
-	# Filter to inns that can take at least one unit of ale or food.
-	var restockable: Array = []
+		if g.buildings.has(cell) and str(g.buildings[cell]) == "inn":
+			targets.append(cell)
+		return targets
+	for c in g.buildings:
+		if str(g.buildings[c]) == "inn":
+			targets.append(c)
+	targets.sort()
+	return targets
+
+# Nearest market with a road path to the inn, or (-1,-1) when there is none.
+func find_restock_market(inn_cell: Vector2i) -> Vector2i:
+	var g = _get_grid()
+	if g == null or not g.has_method("get_buildings"):
+		return Vector2i(-1, -1)
+	var best: Vector2i = Vector2i(-1, -1)
+	var best_len: float = 1e9
+	for c in g.buildings:
+		if str(g.buildings[c]) != "market":
+			continue
+		var path: Array = economy.get_road_path(c, inn_cell)
+		if path.size() < 2:
+			continue
+		var d: float = economy.get_road_path_length(path)
+		if d < best_len:
+			best_len = d
+			best = c
+	return best
+
+func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
+	var targets: Array = _restock_targets(cell)
+	if targets.is_empty():
+		play_sfx("denied")
+		return false
+	# Keep only inns with room and a market that has a road to them.
+	var pairs: Array = []
 	for t in targets:
 		economy._ensure_building_stock(t)
 		var ale_room: int = GOOD_STOCK_CAP - economy.get_building_stock(t, "ale")
 		var food_room: int = GOOD_STOCK_CAP - economy.get_building_stock(t, "food")
-		if ale_room > 0 or food_room > 0:
-			restockable.append(t)
-	if restockable.is_empty():
+		if ale_room <= 0 and food_room <= 0:
+			continue
+		var market: Vector2i = find_restock_market(t)
+		if market == Vector2i(-1, -1):
+			continue
+		pairs.append([t, market])
+	if pairs.is_empty():
 		play_sfx("denied")
 		return false
-	# Check money.
-	var total_cost: int = RESTOCK_COST * restockable.size()
+	var total_cost: int = RESTOCK_COST * pairs.size()
 	if money < total_cost:
 		play_sfx("denied")
 		return false
-	# Charge and add stock.
 	money -= total_cost
 	total_expenses += total_cost
 	var amount: int = get_restock_amount()
-	for t in restockable:
-		economy.add_building_stock(t, "ale", amount)
-		economy.add_building_stock(t, "food", amount)
+	for pair in pairs:
+		economy.order_delivery(pair[1], pair[0], "ale", amount)
+		economy.order_delivery(pair[1], pair[0], "food", amount)
 	play_sfx("restock")
 	return true
 
