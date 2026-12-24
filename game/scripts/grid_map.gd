@@ -205,6 +205,9 @@ func screen_to_cell(screen_pos: Vector2) -> Vector2i:
 	var hit := from + dir * t
 	return Vector2i(int(floor(hit.x / CELL_SIZE)), int(floor(hit.z / CELL_SIZE)))
 
+func get_road_row() -> int:
+	return ROAD_ROW
+
 func is_road_cell(cell: Vector2i) -> bool:
 	return cell.y == ROAD_ROW and cell.x >= 0 and cell.x < GRID_W
 

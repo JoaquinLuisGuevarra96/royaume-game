@@ -892,7 +892,12 @@ func get_hover_info(cell: Vector2i) -> String:
 		"town_hall":
 			return "Town Hall (%d,%d) - town center" % [cell.x, cell.y]
 		"brewery":
-			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)" % [cell.x, cell.y, _main.economy.get_building_stock(cell, "grain"), _main.economy.get_building_stock(cell, "ale")]
+			# T-087: say why the brewery has no grain.
+			var brew_haul: String = _main.economy.haul_block_reason(cell, "grain")
+			var brew_note: String = ""
+			if brew_haul == "cart on the way" or brew_haul.find("no road") >= 0:
+				brew_note = " (" + brew_haul + ")"
+			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)%s" % [cell.x, cell.y, _main.economy.get_building_stock(cell, "grain"), _main.economy.get_building_stock(cell, "ale"), brew_note]
 	return "%s (%d,%d)" % [btype.capitalize(), cell.x, cell.y]
 
 func get_alert_text() -> String:
@@ -1267,7 +1272,12 @@ func _update_warning_markers(delta: float) -> void:
 			var reason: String = ""
 			# Input empty warnings.
 			if btype == "brewery" and _main.economy.get_building_stock(cell, "grain") <= 0:
-				reason = "low grain stock"
+				# T-087: a cart on the way is not a problem; a missing road is.
+				var brew_reason: String = _main.economy.haul_block_reason(cell, "grain")
+				if brew_reason.find("no road") >= 0:
+					reason = brew_reason
+				elif brew_reason == "":
+					reason = "low grain stock"
 			elif (btype == "inn" or btype == "tavern") and _main.economy.get_building_stock(cell, "ale") <= 0:
 				reason = "low ale stock"
 			elif (btype == "inn" or btype == "tavern") and _main.economy.get_building_stock(cell, "food") <= 0:
