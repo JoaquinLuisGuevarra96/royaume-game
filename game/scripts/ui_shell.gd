@@ -352,6 +352,7 @@ func _ready() -> void:
 	actions_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions_scroll.add_child(actions_box)
 	actions_box.add_child(_make_label("Actions"))
+	actions_box.add_child(_make_label("-- Economy --"))
 	var btn_restock := Button.new()
 	btn_restock.text = "Restock Inn (O)"
 	btn_restock.pressed.connect(func():
@@ -359,6 +360,7 @@ func _ready() -> void:
 			_main.restock_inn()
 	)
 	actions_box.add_child(btn_restock)
+	actions_box.add_child(_make_label("-- Inn --"))
 	# Inn upgrade (T-029): town-wide level from the Actions tab.
 	lbl_inn_level = _make_label("Inn level: 1")
 	lbl_inn_level.name = "InnLevel"
@@ -393,6 +395,7 @@ func _ready() -> void:
 	lbl_inn_appeal.name = "InnAppeal"
 	lbl_inn_appeal.tooltip_text = "Inn appeal; higher draws more visitors."
 	actions_box.add_child(lbl_inn_appeal)
+	actions_box.add_child(_make_label("-- Town --"))
 	var btn_sell := Button.new()
 	btn_sell.text = "Sell Produce (S)"
 	btn_sell.pressed.connect(func():
@@ -423,6 +426,7 @@ func _ready() -> void:
 			lbl_alerts.modulate = Color.WHITE
 	)
 	actions_box.add_child(btn_auto_pause)
+	actions_box.add_child(_make_label("-- Speed --"))
 	for spd in [1.0, 2.0, 4.0]:
 		var btn_spd := Button.new()
 		btn_spd.text = "Speed %s" % str(int(spd))
@@ -1600,7 +1604,23 @@ func _process(_delta: float) -> void:
 		lbl_hover.visible = hover_text != "" and not budget_open and not help_open and not tech_open and not save_open and not trade_open and not event_log_open and not micro75
 		if lbl_hover.visible and _main != null:
 			var mp: Vector2 = _main.get_viewport().get_mouse_position()
-			lbl_hover.position = mp + Vector2(16.0, 16.0)
+			var vp: Vector2 = _main.get_viewport().get_visible_rect().size
+			var hp: Vector2 = lbl_hover.size
+			if hp.x <= 0.0:
+				hp.x = 360.0
+			if hp.y <= 0.0:
+				hp.y = 72.0
+			var nx: float = mp.x + 16.0
+			var ny: float = mp.y + 16.0
+			if nx + hp.x > vp.x:
+				nx = mp.x - hp.x - 16.0
+			if ny + hp.y > vp.y:
+				ny = mp.y - hp.y - 16.0
+			if nx < 0.0:
+				nx = 0.0
+			if ny < 0.0:
+				ny = 0.0
+			lbl_hover.position = Vector2(nx, ny)
 	# T-077: placement hologram follows the cursor in build mode.
 	if _grid != null and _main != null and not micro75:
 		var bm: String = str(_main.build_mode)
@@ -1618,7 +1638,23 @@ func _process(_delta: float) -> void:
 					lbl_build_reason.visible = true
 					if _main != null:
 						var mp2: Vector2 = _main.get_viewport().get_mouse_position()
-						lbl_build_reason.position = mp2 + Vector2(16.0, 16.0)
+						var vp2: Vector2 = _main.get_viewport().get_visible_rect().size
+						var rp: Vector2 = lbl_build_reason.size
+						if rp.x <= 0.0:
+							rp.x = 260.0
+						if rp.y <= 0.0:
+							rp.y = 24.0
+						var rx: float = mp2.x + 16.0
+						var ry: float = mp2.y + 16.0
+						if rx + rp.x > vp2.x:
+							rx = mp2.x - rp.x - 16.0
+						if ry + rp.y > vp2.y:
+							ry = mp2.y - rp.y - 16.0
+						if rx < 0.0:
+							rx = 0.0
+						if ry < 0.0:
+							ry = 0.0
+						lbl_build_reason.position = Vector2(rx, ry)
 				else:
 					lbl_build_reason.visible = false
 		else:
