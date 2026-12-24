@@ -1187,6 +1187,24 @@ func get_resident_needs() -> Dictionary:
 func get_unmet_needs() -> int:
 	return resident_unmet_houses
 
+# T-053: the share of houses whose wants (ale and food) are met, 0.0 to 1.0.
+func get_want_satisfaction() -> float:
+	var houses: Array = _get_housing_cells()
+	if houses.is_empty():
+		return 1.0
+	var met: int = 0
+	for cell in houses:
+		if _house_wants_met(cell):
+			met += 1
+	return float(met) / float(houses.size())
+
+# T-053: a house has its wants met when it holds a full ale and food larder.
+func _house_wants_met(cell: Vector2i) -> bool:
+	var target: int = int(economy.HOUSE_LARDER_TARGET)
+	var ale: int = economy.get_building_stock(cell, "ale")
+	var food: int = economy.get_building_stock(cell, "food") + economy.get_building_stock(cell, "grain")
+	return ale >= target and food >= target
+
 # Population depth v2 (T-039): demographics. Counts residents by age group.
 func get_demographics() -> Dictionary:
 	var children: int = 0
@@ -1439,15 +1457,23 @@ func _run_consumption() -> void:
 		# Order the next load by cart.
 		_refill_house_larder(cell, "ale")
 		_refill_house_larder(cell, "food")
+	var want_ratio: float = 1.0
 	if not houses.is_empty():
+		want_ratio = float(served_houses) / float(houses.size())
 		if served_houses == houses.size():
 			happiness = min(happiness + 0.5, 100.0)
 		elif served_houses == 0:
 			happiness = max(happiness - 1.0, 0.0)
+		else:
+			# T-053: a town where some wants are unmet loses a little happiness.
+			happiness = max(happiness - 0.1, 0.0)
 	resident_unmet_houses = houses.size() - served_houses
+	# T-053: rent follows how many houses have their wants met. A town where no
+	# house wants are met pays no rent; a town where all are met pays full rent.
 	var employed: int = get_employed_count()
-	money += employed * RENT_PER_RESIDENT
-	total_income += employed * RENT_PER_RESIDENT
+	var rent: int = int(floor(float(employed * RENT_PER_RESIDENT) * want_ratio))
+	money += rent
+	total_income += rent
 	var unemployed: int = get_unemployed_count()
 	if unemployed > 0:
 		happiness = max(happiness - 0.5, 0.0)

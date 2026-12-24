@@ -4354,6 +4354,20 @@ func _init():
 	if t089_ok:
 		print("T-089 AC-1 PASS")
 
+	# T-056: the font toggle applies a theme to the HUD controls.
+	if ui != null and ui.has_method("_on_font_pressed"):
+		var f_start: int = int(ui.font_scale_index)
+		ui._on_font_pressed()
+		var themed: bool = false
+		for c in ui.get_children():
+			if c is Control and c.theme != null:
+				themed = true
+				break
+		if not themed:
+			failures.append("T-056: font toggle did not apply a theme to the HUD")
+		ui.font_scale_index = f_start
+		ui._apply_font_scale()
+
 	# T-053: hovering a person shows their name, origin, home, job, needs and wants.
 	var t053_ok: bool = true
 	if instance == null or ui == null or grid == null or passerbys == null:
@@ -4410,6 +4424,84 @@ func _init():
 			grid.load_buildings_from_array(t53_buildings)
 	if t053_ok:
 		print("T-053 AC-1 PASS")
+
+	# T-053: wants drive happiness and income.
+	var t053b_ok: bool = true
+	if instance == null or grid == null:
+		t053b_ok = false
+		failures.append("T-053 wants: instance or grid missing")
+	elif not instance.has_method("get_want_satisfaction"):
+		t053b_ok = false
+		failures.append("T-053 wants: helper missing")
+	else:
+		var t53b_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		var t53b_stock: Dictionary = instance.building_stock.duplicate(true)
+		var t53b_money: int = instance.money
+		var t53b_income: int = instance.total_income
+		var t53b_happy: float = instance.happiness
+		var t53b_pop: int = instance.population
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		var good53 := Vector2i(4, 10)
+		var hungry53 := Vector2i(6, 10)
+		grid.place_building(good53, "housing")
+		grid.place_building(hungry53, "housing")
+		grid.place_building(Vector2i(4, 12), "farm")
+		instance.population = 4
+		instance.add_building_stock(good53, "ale", 4)
+		instance.add_building_stock(good53, "food", 4)
+		# Half of the houses have their wants met: half rent, a small happiness drop.
+		var employed53: int = instance.get_employed_count()
+		instance.happiness = 50.0
+		var money53: int = instance.money
+		instance._run_consumption()
+		var half_rent: int = instance.money - money53
+		var expected_half: int = int(floor(float(employed53 * instance.RENT_PER_RESIDENT) * 0.5))
+		if half_rent != expected_half:
+			t053b_ok = false
+			failures.append("T-053: half-met wants paid %d, expected %d" % [half_rent, expected_half])
+		if absf(instance.happiness - 49.9) > 0.001:
+			t053b_ok = false
+			failures.append("T-053: half-met wants set happiness to %f" % instance.happiness)
+		# Every house served: full rent and a small happiness gain.
+		instance.clear_carts()
+		instance.add_building_stock(hungry53, "ale", 4)
+		instance.add_building_stock(hungry53, "food", 4)
+		instance.add_building_stock(good53, "ale", 4)
+		instance.add_building_stock(good53, "food", 4)
+		instance.happiness = 50.0
+		money53 = instance.money
+		instance._run_consumption()
+		var full_rent: int = instance.money - money53
+		if full_rent != employed53 * instance.RENT_PER_RESIDENT:
+			t053b_ok = false
+			failures.append("T-053: met wants paid %d, expected %d" % [full_rent, employed53 * instance.RENT_PER_RESIDENT])
+		if absf(instance.happiness - 50.5) > 0.001:
+			t053b_ok = false
+			failures.append("T-053: met wants set happiness to %f" % instance.happiness)
+		# No house served: no rent at all, and satisfaction reads zero.
+		instance.building_stock.clear()
+		instance.clear_carts()
+		instance.happiness = 50.0
+		money53 = instance.money
+		instance._run_consumption()
+		if instance.money != money53:
+			t053b_ok = false
+			failures.append("T-053: a town with no wants met still paid rent")
+		if absf(instance.get_want_satisfaction() - 0.0) > 0.001:
+			t053b_ok = false
+			failures.append("T-053: want satisfaction is not zero with empty larders")
+		# Restore the town.
+		instance.population = t53b_pop
+		instance.happiness = t53b_happy
+		instance.money = t53b_money
+		instance.total_income = t53b_income
+		instance.building_stock = t53b_stock.duplicate(true)
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t53b_buildings)
+	if t053b_ok:
+		print("T-053 AC-2 PASS")
 
 	for m in t057_markers:
 		print(m)

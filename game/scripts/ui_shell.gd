@@ -883,7 +883,11 @@ func _on_font_pressed() -> void:
 func _apply_font_scale() -> void:
 	var t := Theme.new()
 	t.default_font_size = int(16 * FONT_SCALES[font_scale_index])
-	self.theme = t
+	# A CanvasLayer has no theme, so put the theme on each Control child. The
+	# theme then reaches every label and panel below it.
+	for c in get_children():
+		if c is Control:
+			c.theme = t
 
 func _toggle_build_menu() -> void:
 	if build_menu == null:
