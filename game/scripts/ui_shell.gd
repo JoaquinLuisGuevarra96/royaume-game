@@ -178,6 +178,7 @@ func _ready() -> void:
 	lbl_money = _make_label("Money: 0")
 	lbl_money.tooltip_text = "Coins you have. Earned from visitors, taxes and sales."
 	lbl_goal = _make_label("Goal: 10 pop, 500 coins")
+	lbl_goal.tooltip_text = "Current goal: reach 10 population and 500 coins."
 	lbl_goal.anchor_left = 0.5
 	lbl_goal.anchor_right = 0.5
 	lbl_goal.offset_top = 32.0
@@ -225,8 +226,11 @@ func _ready() -> void:
 	budget_panel.add_child(budget_box)
 	budget_box.add_child(_make_label("Budget (B)"))
 	lbl_budget_income = _make_label("Income: 0")
+	lbl_budget_income.tooltip_text = "Total income so far."
 	lbl_budget_expenses = _make_label("Expenses: 0")
+	lbl_budget_expenses.tooltip_text = "Total expenses so far."
 	lbl_budget_net = _make_label("Net: 0")
+	lbl_budget_net.tooltip_text = "Income minus expenses."
 	for l in [lbl_budget_income, lbl_budget_expenses, lbl_budget_net]:
 		budget_box.add_child(l)
 
@@ -302,6 +306,13 @@ func _ready() -> void:
 		btn.text = "%s - %d" % [item[0], item[2]]
 		var btype: String = item[1]
 		btn.tooltip_text = str(BUILD_TOOLTIPS.get(btype, ""))
+		# T-050: consistent building icon on each build button.
+		var icon_path: String = "res://assets/sprites/%s.png" % btype
+		if not ResourceLoader.exists(icon_path):
+			icon_path = "res://assets/icon.svg"
+		var tex: Texture2D = load(icon_path) as Texture2D
+		if tex != null:
+			btn.icon = tex
 		btn.pressed.connect(func():
 			if _main != null:
 				_main.build_mode = btype
@@ -327,6 +338,7 @@ func _ready() -> void:
 	# Inn upgrade (T-029): town-wide level from the Actions tab.
 	lbl_inn_level = _make_label("Inn level: 1")
 	lbl_inn_level.name = "InnLevel"
+	lbl_inn_level.tooltip_text = "Current inn level."
 	actions_box.add_child(lbl_inn_level)
 	btn_inn_upgrade = Button.new()
 	btn_inn_upgrade.name = "InnUpgrade"
@@ -339,6 +351,7 @@ func _ready() -> void:
 	# Inn rework v2 (T-044): rooms, occupancy, appeal, add room.
 	lbl_inn_rooms = _make_label("Inn rooms: 2")
 	lbl_inn_rooms.name = "InnRooms"
+	lbl_inn_rooms.tooltip_text = "Rooms and occupied beds."
 	actions_box.add_child(lbl_inn_rooms)
 	btn_add_room = Button.new()
 	btn_add_room.name = "InnAddRoom"
@@ -350,9 +363,11 @@ func _ready() -> void:
 	actions_box.add_child(btn_add_room)
 	lbl_inn_occupied = _make_label("Occupied: 0")
 	lbl_inn_occupied.name = "InnOccupied"
+	lbl_inn_occupied.tooltip_text = "Occupied beds."
 	actions_box.add_child(lbl_inn_occupied)
 	lbl_inn_appeal = _make_label("Appeal: 1.0")
 	lbl_inn_appeal.name = "InnAppeal"
+	lbl_inn_appeal.tooltip_text = "Inn appeal; higher draws more visitors."
 	actions_box.add_child(lbl_inn_appeal)
 	var btn_sell := Button.new()
 	btn_sell.text = "Sell Produce (S)"
@@ -556,6 +571,7 @@ func _ready() -> void:
 
 	# Tutorial hint above alerts.
 	lbl_hint = _make_label("Tutorial: place an inn (I) to attract passerbys.")
+	lbl_hint.tooltip_text = "Tutorial hint."
 	lbl_hint.name = "TutorialHint"
 	lbl_hint.anchor_top = 1.0
 	lbl_hint.anchor_bottom = 1.0
@@ -597,15 +613,21 @@ func _ready() -> void:
 	dashboard_panel.add_child(dash_box)
 	dash_box.add_child(_make_label("Info (F2)"))
 	lbl_dash_money = _make_label("Money: 0")
+	lbl_dash_money.tooltip_text = "Coins you have."
 	lbl_dash_income = _make_label("Income: 0")
+	lbl_dash_income.tooltip_text = "Total income so far."
 	lbl_dash_passerbys = _make_label("Passerbys: 0")
+	lbl_dash_passerbys.tooltip_text = "Visitors walking through the town."
 	lbl_dash_pop = _make_label("Population: 0")
+	lbl_dash_pop.tooltip_text = "Number of residents."
 	lbl_dash_spawn = _make_label("Spawn: 5.0s")
+	lbl_dash_spawn.tooltip_text = "Time until the next passerby spawns."
 	for l in [lbl_dash_money, lbl_dash_income, lbl_dash_passerbys, lbl_dash_pop, lbl_dash_spawn, lbl_sound, lbl_trade, lbl_court]:
 		dash_box.add_child(l)
 
 	# Alert bar at the bottom.
 	lbl_alerts = _make_label("Alerts: none")
+	lbl_alerts.tooltip_text = "Alerts about stock, roads and services."
 	lbl_alerts.anchor_top = 1.0
 	lbl_alerts.anchor_bottom = 1.0
 	lbl_alerts.offset_top = -32.0
