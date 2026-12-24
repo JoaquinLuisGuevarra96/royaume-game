@@ -12,7 +12,7 @@ Medieval town management simulation game (codename: royaume). This repo holds th
 
 ## Versioning
 - This project follows Semantic Versioning (https://semver.org/): MAJOR.MINOR.PATCH.
-- Version is stored in the VERSION file at the repository root (currently 0.2.0).
+- Version is stored in the VERSION file at the repository root (currently 0.3.0).
 - Releases and changelog are managed by release-please (release-please-config.json + .release-please-manifest.json).
 - Commit messages use Conventional Commits (feat, fix, chore, docs, ...); the commit type drives the semver bump:
   - feat  -> MINOR bump
