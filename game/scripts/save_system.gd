@@ -210,6 +210,8 @@ func load_game(slot: int = -1) -> bool:
 		main.inn_rooms = clampi(main.inn_level + 1, 1, main.INN_MAX_ROOMS)
 	main.inn_occupied = clampi(int(parsed.get("inn_occupied", 0)), 0, main.inn_rooms)
 	main.inn_last_reset_day = int(parsed.get("inn_last_reset_day", 1))
+	# T-053: the day this save was made, used below for records with no joined_day.
+	var load_day: int = int(parsed.get("time_day", main._get_today()))
 	main.residents = []
 	if parsed.has("residents") and parsed["residents"] is Array:
 		for e in parsed["residents"]:
@@ -217,6 +219,10 @@ func load_game(slot: int = -1) -> bool:
 				var rec: Dictionary = e.duplicate()
 				if not rec.has("age"):
 					rec["age"] = "adult"
+				# T-053: an old save has no joined_day. Start the need clock today so
+				# residents do not gain every new need at once.
+				if not rec.has("joined_day"):
+					rec["joined_day"] = load_day
 				main.residents.append(rec)
 	main.next_resident_id = int(parsed.get("next_resident_id", 1))
 	if main.next_resident_id < 1:
