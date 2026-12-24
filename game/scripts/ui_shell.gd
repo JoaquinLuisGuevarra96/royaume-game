@@ -1251,7 +1251,6 @@ func _update_warning_markers(delta: float) -> void:
 		return
 	var building_count: int = _grid.buildings.size()
 	var force: bool = (delta == 0.0
-		or _warning_targets.is_empty()
 		or building_count != _last_warning_building_count)
 	_warning_recompute_timer += delta
 	if force or _warning_recompute_timer >= 0.25:
