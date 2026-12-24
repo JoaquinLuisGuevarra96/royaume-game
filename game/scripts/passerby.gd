@@ -141,12 +141,15 @@ func _process_path(delta: float) -> void:
 		_resolve_target()
 	if _visit_if_wanted(_cell_at(position)):
 		return
-	var road_z := float(ROAD_ROW * CELL_SIZE)
+	var road_z := float(ROAD_ROW * CELL_SIZE) + CELL_SIZE * 0.5
 	var step := SPEED * delta
 	if step <= 0.0:
 		return
 	if target_cell == Vector2i(-1, -1):
-		position.x += step
+		if absf(position.z - road_z) > 0.5:
+			position.z = move_toward(position.z, road_z, step)
+		else:
+			position.x += step
 		return
 	var target_x := float(target_cell.x * CELL_SIZE) + CELL_SIZE * 0.5
 	var target_z := float(target_cell.y * CELL_SIZE) + CELL_SIZE * 0.5

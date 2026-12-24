@@ -5,7 +5,7 @@ const WISHES := ["inn", "tavern", "market"]
 
 const PASSERBY_SCRIPT = preload("res://scripts/passerby.gd")
 
-var road_z := 8.0 * 64.0
+var road_z := 8.0 * 64.0 + 32.0
 var _timer := 0.0
 var _wish_index := 0
 
