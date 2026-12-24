@@ -3772,6 +3772,9 @@ func _init():
 		print(m)
 	# T-079 AC-1 printed inline above.
 	# T-081 markers printed inline above; also re-print here if any were collected late.
+	if failures.size() > 0:
+		_fail(", ".join(failures))
+		return
 	print("SMOKE PASS")
 	quit(0)
 
