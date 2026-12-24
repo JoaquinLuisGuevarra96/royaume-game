@@ -39,6 +39,12 @@ var save_slot_labels: Array = []
 var lbl_save_error: Label
 var lbl_alerts: Label
 var lbl_needs: Label
+# T-090: short note after an action button (restock), shown in the alert line.
+var _action_note: String = ""
+var _action_note_timer: float = 0.0
+# T-090: remember the micro view state so the macro panels are only switched
+# when it opens or closes, not every frame.
+var _prev_micro: bool = false
 # T-056: font size scaling.
 var font_scale_index: int = 0
 const FONT_SCALES := [1.0, 1.25, 1.5]
@@ -284,7 +290,7 @@ func _ready() -> void:
 	build_menu = PanelContainer.new()
 	build_menu.name = "BuildMenu"
 	build_menu.offset_left = 8.0
-	build_menu.offset_top = 40.0
+	build_menu.offset_top = 72.0
 	build_menu.offset_right = 214.0
 	build_menu.offset_bottom = 680.0
 	add_child(build_menu)
@@ -292,10 +298,13 @@ func _ready() -> void:
 	btn_toggle_build = Button.new()
 	btn_toggle_build.name = "ToggleBuildMenu"
 	btn_toggle_build.text = "Hide Build Menu"
+	# Keep the toggle below the top bar (32 px) and above the menu, so it never
+	# overlaps the top bar and there is nothing above it that can eat the click.
 	btn_toggle_build.offset_left = 8.0
-	btn_toggle_build.offset_top = 8.0
-	btn_toggle_build.offset_right = 160.0
-	btn_toggle_build.offset_bottom = 36.0
+	btn_toggle_build.offset_top = 40.0
+	btn_toggle_build.offset_right = 200.0
+	btn_toggle_build.offset_bottom = 68.0
+	btn_toggle_build.z_index = 5
 	btn_toggle_build.pressed.connect(_toggle_build_menu)
 	add_child(btn_toggle_build)
 	# T-063: split Buildings and Actions into two tabs so Buildings are easy to scan.
@@ -358,6 +367,9 @@ func _ready() -> void:
 	btn_restock.pressed.connect(func():
 		if _main != null and _main.has_method("restock_inn"):
 			_main.restock_inn()
+			# T-090: a refused restock now says why, instead of doing nothing.
+			if _main.has_method("get_restock_message"):
+				show_action_note(str(_main.get_restock_message()))
 	)
 	actions_box.add_child(btn_restock)
 	actions_box.add_child(_make_label("-- Inn --"))
@@ -713,10 +725,11 @@ func _ready() -> void:
 	# T-076/T-078: building info panel (shown on hover).
 	context_panel = PanelContainer.new()
 	context_panel.name = "ContextPanel"
-	context_panel.offset_left = 8.0
-	context_panel.offset_top = 40.0
-	context_panel.offset_right = 320.0
-	context_panel.offset_bottom = 260.0
+	# T-090: the info panel sits right of the build menu, below the goal panel.
+	context_panel.offset_left = 224.0
+	context_panel.offset_top = 160.0
+	context_panel.offset_right = 536.0
+	context_panel.offset_bottom = 400.0
 	context_panel.visible = false
 	add_child(context_panel)
 	info_panel = context_panel
@@ -822,10 +835,11 @@ func _ready() -> void:
 	# T-082: goal and next-step panel.
 	goal_panel = PanelContainer.new()
 	goal_panel.name = "GoalPanel"
-	goal_panel.offset_left = 8.0
-	goal_panel.offset_top = 220.0
-	goal_panel.offset_right = 320.0
-	goal_panel.offset_bottom = 320.0
+	# T-090: the goal and next-step panel sits right of the build menu, not on it.
+	goal_panel.offset_left = 224.0
+	goal_panel.offset_top = 40.0
+	goal_panel.offset_right = 536.0
+	goal_panel.offset_bottom = 150.0
 	goal_panel.visible = true
 	add_child(goal_panel)
 	var goal_box := VBoxContainer.new()
@@ -981,6 +995,13 @@ func get_build_prompt_text() -> String:
 		return ""
 	var nm: String = str(BUILD_NAMES.get(bm, bm.capitalize()))
 	return "Placing %s - click a tile, Esc to cancel" % nm
+
+func show_action_note(text: String) -> void:
+	_action_note = text
+	_action_note_timer = 6.0
+
+func get_action_note() -> String:
+	return _action_note
 
 func get_person_hover_info(cell: Vector2i) -> String:
 	if _main == null or not _main.has_method("get_person_info_for_cell"):
@@ -1545,6 +1566,11 @@ func _process(_delta: float) -> void:
 		_money_flash -= _delta
 		if lbl_money != null:
 			lbl_money.modulate = _money_flash_color.lerp(Color.WHITE, 1.0 - (_money_flash / 0.4))
+	# T-090: fade the action note.
+	if _action_note_timer > 0.0:
+		_action_note_timer = maxf(_action_note_timer - _delta, 0.0)
+		if _action_note_timer <= 0.0:
+			_action_note = ""
 	else:
 		if lbl_money != null:
 			lbl_money.modulate = Color.WHITE
@@ -1554,9 +1580,27 @@ func _process(_delta: float) -> void:
 	var micro75: bool = _main.has_method("is_micro_view") and bool(_main.is_micro_view())
 	if micro_panel != null and micro_panel.visible != micro75:
 		micro_panel.visible = micro75
-	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel, lbl_build_reason, lbl_info_hint, goal_panel]:
-		if macro_item75 != null and macro_item75.visible == micro75:
-			macro_item75.visible = not micro75
+	# T-090: only switch the macro items when the micro view opens or closes.
+	# The old every-frame check forced the build menu back on after the player
+	# hid it, so the Show/Hide Build Menu button looked broken.
+	if _prev_micro != micro75:
+		for macro_item75 in [lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, lbl_build_reason, lbl_info_hint]:
+			if macro_item75 != null:
+				macro_item75.visible = not micro75
+		if build_menu != null:
+			build_menu.visible = not micro75
+		if btn_toggle_build != null:
+			btn_toggle_build.text = "Show Build Menu" if micro75 else "Hide Build Menu"
+		if goal_panel != null:
+			goal_panel.visible = not micro75
+		if micro75 and context_panel != null:
+			context_panel.visible = false
+		_prev_micro = micro75
+	# T-090: keep the goal panel clear of the full panels.
+	if goal_panel != null and not micro75:
+		var any_panel: bool = tech_open or help_open or save_open or budget_open or trade_open or event_log_open or dashboard_open
+		if goal_panel.visible == any_panel:
+			goal_panel.visible = not any_panel
 	if micro75:
 		# T-086/T-068: trade and event log belong to the macro view.
 		trade_open = false
@@ -1823,10 +1867,12 @@ func _process(_delta: float) -> void:
 		if _grid != null and _grid.has_method("get_unreachable_businesses"):
 			for b in _grid.get_unreachable_businesses():
 				alerts.append("%s (%d,%d) cannot get visitors: %s" % [str(b.get("type", "building")).capitalize(), int(b.get("x", 0)), int(b.get("y", 0)), str(b.get("problem", ""))])
-		if alerts.is_empty():
-			_set_text(lbl_alerts, "Alerts: none")
-		else:
-			_set_text(lbl_alerts, "Alerts: " + ", ".join(alerts))
+		var alert_text: String = "Alerts: none" if alerts.is_empty() else "Alerts: " + ", ".join(alerts)
+		# T-090: show the last action result beside the alerts. It is not an alert,
+		# so it does not trigger auto-pause.
+		if _action_note != "":
+			alert_text += " | " + _action_note
+		_set_text(lbl_alerts, alert_text)
 		# T-071: auto-pause on a new alert.
 		var new_alerts: Array = []
 		for a in alerts:

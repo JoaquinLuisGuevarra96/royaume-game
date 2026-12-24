@@ -4355,18 +4355,71 @@ func _init():
 		print("T-089 AC-1 PASS")
 
 	# T-056: the font toggle applies a theme to the HUD controls.
+	var top_bar56 = null
+	if ui != null:
+		for c in ui.get_children():
+			if c is HBoxContainer and c.name == "TopBar":
+				top_bar56 = c
 	if ui != null and ui.has_method("_on_font_pressed"):
 		var f_start: int = int(ui.font_scale_index)
 		ui._on_font_pressed()
-		var themed: bool = false
-		for c in ui.get_children():
-			if c is Control and c.theme != null:
-				themed = true
-				break
-		if not themed:
+		if top_bar56 == null or top_bar56.theme == null:
 			failures.append("T-056: font toggle did not apply a theme to the HUD")
+		elif top_bar56.theme.default_font_size != int(16 * ui.FONT_SCALES[ui.font_scale_index]):
+			failures.append("T-056: HUD theme font size is wrong")
 		ui.font_scale_index = f_start
 		ui._apply_font_scale()
+
+	# T-090: build menu toggle, panel layout and restock feedback.
+	if instance == null or ui == null or grid == null:
+		failures.append("T-090: instance, UI or grid missing")
+	else:
+		var t90_ok: bool = true
+		var bm90 = ui.get("build_menu")
+		if bm90 == null:
+			t90_ok = false
+			failures.append("T-090: build menu missing")
+		else:
+			var was90: bool = bm90.visible
+			ui._toggle_build_menu()
+			ui._process(0.0)
+			if bm90.visible == was90:
+				t90_ok = false
+				failures.append("T-090: the build menu toggle does not hide the menu")
+			ui._toggle_build_menu()
+			if bm90.visible != was90:
+				t90_ok = false
+				failures.append("T-090: the build menu toggle does not show the menu again")
+		if top_bar56 != null and ui.get("btn_toggle_build") != null:
+			var bar_h90: float = top_bar56.offset_bottom - top_bar56.offset_top
+			if ui.btn_toggle_build.offset_top < bar_h90:
+				t90_ok = false
+				failures.append("T-090: the build menu toggle overlaps the top bar")
+		if bm90 != null and ui.get("goal_panel") != null:
+			var gp90 = ui.goal_panel
+			if gp90.offset_left < bm90.offset_right and gp90.offset_top < bm90.offset_bottom and gp90.offset_bottom > bm90.offset_top:
+				t90_ok = false
+				failures.append("T-090: the goal panel overlaps the build menu")
+		# A refused restock says why, and the UI shows the note.
+		_t057_clear_grid(grid)
+		instance.building_stock.clear()
+		if instance.restock_inn():
+			t90_ok = false
+			failures.append("T-090: restock succeeded with no inn")
+		elif str(instance.get_restock_message()) == "":
+			t90_ok = false
+			failures.append("T-090: a refused restock gives no reason")
+		else:
+			ui.show_action_note(str(instance.get_restock_message()))
+			if str(ui.get_action_note()) == "":
+				t90_ok = false
+				failures.append("T-090: the restock note is not kept by the UI")
+			ui._process(0.0)
+			if str(ui.get_alert_text()).find("Restock:") < 0:
+				t90_ok = false
+				failures.append("T-090: the restock note does not reach the alert line")
+		if t90_ok:
+			print("T-090 AC-1 PASS")
 
 	# T-053: hovering a person shows their name, origin, home, job, needs and wants.
 	var t053_ok: bool = true

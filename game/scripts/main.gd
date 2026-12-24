@@ -38,6 +38,8 @@ const PERSON_NAMES := [
 ]
 # T-053: how near the mouse ground point must be to count as a hover on a person.
 const PERSON_HOVER_RADIUS := 40.0
+# T-090: why the last restock button press did nothing.
+var last_restock_message: String = ""
 
 # Values system (T-036, hexagonal). Town-level scores (0..100) for six axes.
 var values: ValuesSystem = ValuesSystem.new()
@@ -1649,6 +1651,7 @@ func find_restock_market(inn_cell: Vector2i) -> Vector2i:
 func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
 	var targets: Array = _restock_targets(cell)
 	if targets.is_empty():
+		last_restock_message = "Restock: build an inn first."
 		play_sfx("denied")
 		return false
 	# Keep only inns with room and a market that has a road to them.
@@ -1664,10 +1667,12 @@ func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
 			continue
 		pairs.append([t, market])
 	if pairs.is_empty():
+		last_restock_message = "Restock: needs an inn with room and a market with a road to it."
 		play_sfx("denied")
 		return false
 	var total_cost: int = RESTOCK_COST * pairs.size()
 	if money < total_cost:
+		last_restock_message = "Restock: needs %d coins." % total_cost
 		play_sfx("denied")
 		return false
 	money -= total_cost
@@ -1676,8 +1681,13 @@ func restock_inn(cell: Vector2i = Vector2i(-1, -1)) -> bool:
 	for pair in pairs:
 		economy.order_delivery(pair[1], pair[0], "ale", amount)
 		economy.order_delivery(pair[1], pair[0], "food", amount)
+	last_restock_message = "Restock: carts on the way to %d inn(s)." % pairs.size()
 	play_sfx("restock")
 	return true
+
+# T-090: the last restock result, shown by the UI so a refused press is not silent.
+func get_restock_message() -> String:
+	return last_restock_message
 
 func get_restock_amount() -> int:
 	if is_researched("brewing"):
