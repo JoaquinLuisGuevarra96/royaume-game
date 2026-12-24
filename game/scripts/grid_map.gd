@@ -22,6 +22,8 @@ var tex_brewery: Texture2D
 
 var placed: Dictionary = {}  # Vector2i -> Color
 var buildings: Dictionary = {}  # Vector2i -> String
+var _unreachable_cache: Array = []
+var _unreachable_dirty: bool = true
 
 var _ground: MeshInstance3D
 var _placed_nodes: Dictionary = {}  # Vector2i -> MeshInstance3D
@@ -105,24 +107,27 @@ func place_tile(cell: Vector2i, color: Color = Color(0.6, 0.4, 0.2)) -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
 		return false
 	placed[cell] = color
+	_unreachable_dirty = true
 	if not _placed_nodes.has(cell):
 		_place_flat_tile(cell, color, tex_road)
 	return true
 
 func remove_tile(cell: Vector2i) -> void:
 	if placed.erase(cell):
+		_unreachable_dirty = true
 		if _placed_nodes.has(cell):
 			var n = _placed_nodes[cell]
 			if is_instance_valid(n):
 				n.queue_free()
 			_placed_nodes.erase(cell)
-	
+
 func place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
 		return false
 	if placed.has(cell) or buildings.has(cell):
 		return false
 	buildings[cell] = btype
+	_unreachable_dirty = true
 	place_building_node(cell, btype)
 	# T-076: notify main so per-building inn state can be initialized.
 	var m = get_parent()
@@ -132,6 +137,7 @@ func place_building(cell: Vector2i, btype: String = "inn") -> bool:
 
 func remove_building(cell: Vector2i) -> void:
 	if buildings.erase(cell):
+		_unreachable_dirty = true
 		if _building_nodes.has(cell):
 			var n = _building_nodes[cell]
 			if is_instance_valid(n):
@@ -141,7 +147,7 @@ func remove_building(cell: Vector2i) -> void:
 		var m = get_parent()
 		if m != null and m.has_method("on_building_removed"):
 			m.on_building_removed(cell)
-	
+
 func _tex_for(btype: String) -> Texture2D:
 	match btype:
 		"inn": return tex_inn
@@ -234,21 +240,25 @@ func find_nearest_building(btype: String, from_cell: Vector2i) -> Vector2i:
 	return best
 
 func get_unreachable_businesses() -> Array:
-	var out: Array = []
-	for cell in buildings:
-		var bt: String = str(buildings[cell])
-		if not PASSERBY_BUSINESSES.has(bt):
-			continue
-		var problem: String = get_reach_problem(cell)
-		if problem != "":
-			out.append({"x": cell.x, "y": cell.y, "type": bt, "problem": problem})
-	return out
+	if _unreachable_dirty:
+		var out: Array = []
+		for cell in buildings:
+			var bt: String = str(buildings[cell])
+			if not PASSERBY_BUSINESSES.has(bt):
+				continue
+			var problem: String = get_reach_problem(cell)
+			if problem != "":
+				out.append({"x": cell.x, "y": cell.y, "type": bt, "problem": problem})
+		_unreachable_cache = out
+		_unreachable_dirty = false
+	return _unreachable_cache
 
 func get_placed() -> Dictionary:
 	return placed.duplicate()
 
 func load_placed_from_array(arr: Array) -> void:
 	placed.clear()
+	_unreachable_dirty = true
 	for e in arr:
 		var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
 		placed[cell] = Color(float(e.get("r", 0.6)), float(e.get("g", 0.4)), float(e.get("b", 0.2)))
@@ -263,6 +273,7 @@ func get_buildings_array() -> Array:
 
 func load_buildings_from_array(arr: Array) -> void:
 	buildings.clear()
+	_unreachable_dirty = true
 	# free existing building nodes
 	for k in _building_nodes.keys():
 		var n = _building_nodes[k]
