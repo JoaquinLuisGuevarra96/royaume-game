@@ -5,6 +5,10 @@ var _ts: Node
 var _grid: Node
 var lbl_money: Label
 var lbl_goal: Label
+# T-082: goal and next-step panel.
+var goal_panel: PanelContainer
+var lbl_next_step: Label
+var lbl_next_action: Label
 var lbl_pop: Label
 var lbl_happy: Label
 var lbl_date: Label
@@ -20,9 +24,16 @@ var lbl_techs: Dictionary = {}
 var btn_techs: Dictionary = {}
 var lbl_build: Label
 var lbl_hover: Label
+# T-077: placement hologram reason line.
+var lbl_build_reason: Label
 var help_panel: PanelContainer
 var help_open: bool = false
 var lbl_help: Label
+# T-048: save and load panel with 3 slots and a preview of each slot.
+var save_panel: PanelContainer
+var save_open: bool = false
+var save_slot_labels: Array = []
+var lbl_save_error: Label
 var lbl_alerts: Label
 var lbl_stock: Label
 var build_menu: PanelContainer
@@ -42,6 +53,7 @@ var lbl_inn_level: Label
 var btn_inn_upgrade: Button
 var lbl_inn_rooms: Label
 var btn_add_room: Button
+var btn_auto_pause: Button
 var lbl_inn_occupied: Label
 var lbl_inn_appeal: Label
 # Performance pass (T-033): skip work for hidden panels.
@@ -50,6 +62,12 @@ var _tech_sig: String = ""
 var _last_money: int = -1
 # T-045: early-game goal and win condition.
 var _goal_met: bool = false
+# T-071: auto-pause on a new alert.
+var auto_pause_enabled: bool = true
+var _prev_alerts: Array = []
+var _auto_paused_alert: String = ""
+var _was_paused: bool = false
+var _first_alert_check: bool = true
 const GOAL_POP: int = 10
 const GOAL_MONEY: int = 500
 var _money_flash: float = 0.0
@@ -62,18 +80,61 @@ var _warning_markers: Dictionary = {}
 var _warning_targets: Dictionary = {}
 var _warning_recompute_timer: float = 0.0
 var _last_warning_building_count: int = -1
+# T-075: micro view panel for the inn and its short note.
+var micro_panel: PanelContainer
+# T-076: contextual per-building action panel.
+var context_panel: PanelContainer
+# T-078: alias for the hover info panel (same node as context_panel).
+var info_panel: PanelContainer
+var hover_panel: PanelContainer
+var lbl_context_title: Label
+var lbl_context_info: Label
+var lbl_info_hint: Label
+var _last_ctx_cell: Vector2i = Vector2i(-999, -999)
+var _last_hover_cell: Vector2i = Vector2i(-999, -999)
+var _last_hover_mouse_pos: Vector2 = Vector2(-999, -999)
+var _last_mouse_pos: Vector2 = Vector2(-999, -999)
+var lbl_micro_title: Label
+var lbl_micro_status: Label
+var lbl_micro_rooms: Label
+var lbl_micro_appeal: Label
+var lbl_micro_stock: Label
+var lbl_micro_income: Label
+var lbl_micro_visitors: Label
+var lbl_micro_note: Label
+# T-086: trade panel for market buy/sell and caravan import/export.
+var trade_panel: PanelContainer
+var trade_open: bool = false
+var lbl_trade_market: Label
+var lbl_trade_caravan: Label
+var lbl_trade_status: Label
+# T-068: daily event log panel.
+var event_log_panel: PanelContainer
+var event_log_open: bool = false
+var event_log_box: VBoxContainer
+var _day_log_sig: String = ""
+# T-067: demolish buildings from the building info panel with a confirm click.
+var btn_demolish: Button
+var btn_demolish_cancel: Button
+var _pending_demolish_cell: Vector2i = Vector2i(-1, -1)
 
 const HELP_LINES := [
 	"Help (F10 to close)",
 	"Move the map: WASD or arrow keys",
 	"Zoom: mouse wheel, + or -",
+	"Pan the view: right or middle mouse drag",
 	"Turn the view 45 degrees: Q or E",
 	"Pause: P or Space",
 	"Speed: 1, 2 or 4",
 	"Build: I inn, V tavern, M market, H housing, G farm, L counting house, J courthouse",
 	"More keys: Town Hall and Brewery are in the Buildings menu",
 	"Actions: O restock inn, S sell produce, U curfew, B budget, T tech, K sound",
+	"Trade: F6 opens buy, sell, import and export",
 	"Cancel build: Esc",
+	"View inside inn: point at the inn, Enter (Esc returns to town)",
+	"Demolish: hover a building and click Demolish twice to confirm",
+	"Save or load: F5",
+	"Daily log: F9",
 	"Help: F10",
 	"Dashboard: F2 (sound, trade and court status)",
 	"Developer tools: F1 debug, F2 dashboard, F3 god mode, F4 grant money in god mode",
@@ -117,12 +178,16 @@ func _ready() -> void:
 		top_bar.add_child(l)
 	add_child(lbl_goal)
 
-	# T-047: stock display for each good (below the top bar, right of the sidebar).
+	# T-047: stock display for each good (below the top bar).
+	# T-079: keep it clear of the centered goal label.
 	lbl_stock = _make_label("Stock: ale 0, food 0, grain 0")
+	lbl_stock.anchor_left = 0.5
+	lbl_stock.anchor_right = 0.5
 	lbl_stock.offset_top = 32.0
 	lbl_stock.offset_bottom = 52.0
-	lbl_stock.offset_left = 220.0
-	lbl_stock.offset_right = 432.0
+	lbl_stock.offset_left = 140.0
+	lbl_stock.offset_right = 400.0
+	lbl_stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(lbl_stock)
 
 	# Budget view: toggled with B (D-008).
@@ -154,8 +219,15 @@ func _ready() -> void:
 	tech_panel.offset_bottom = 600.0
 	tech_panel.visible = false
 	add_child(tech_panel)
+	# T-079: scroll the tech list so all 20 rows fit.
+	var tech_scroll := ScrollContainer.new()
+	tech_scroll.name = "TechScroll"
+	tech_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tech_panel.add_child(tech_scroll)
 	var tech_box := VBoxContainer.new()
-	tech_panel.add_child(tech_box)
+	tech_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_scroll.add_child(tech_box)
 	tech_box.add_child(_make_label("Techs (T)"))
 	for tech_id in _main.get_techs().keys():
 		var row := HBoxContainer.new()
@@ -282,6 +354,15 @@ func _ready() -> void:
 			_main.toggle_pause()
 	)
 	actions_box.add_child(btn_pause)
+	btn_auto_pause = Button.new()
+	btn_auto_pause.text = "Auto-pause: on (A)"
+	btn_auto_pause.pressed.connect(func():
+		auto_pause_enabled = not auto_pause_enabled
+		btn_auto_pause.text = "Auto-pause: %s (A)" % ("on" if auto_pause_enabled else "off")
+		if not auto_pause_enabled and lbl_alerts != null:
+			lbl_alerts.modulate = Color.WHITE
+	)
+	actions_box.add_child(btn_auto_pause)
 	for spd in [1.0, 2.0, 4.0]:
 		var btn_spd := Button.new()
 		btn_spd.text = "Speed %s" % str(int(spd))
@@ -318,6 +399,20 @@ func _ready() -> void:
 		toggle_help()
 	)
 	actions_box.add_child(btn_help)
+	# T-086: trade and market panel.
+	var btn_trade := Button.new()
+	btn_trade.text = "Trade (F6)"
+	btn_trade.pressed.connect(func():
+		toggle_trade_panel()
+	)
+	actions_box.add_child(btn_trade)
+	# T-068: daily event log panel.
+	var btn_event_log := Button.new()
+	btn_event_log.text = "Event Log (F9)"
+	btn_event_log.pressed.connect(func():
+		toggle_event_log()
+	)
+	actions_box.add_child(btn_event_log)
 	# T-046: skip the onboarding tutorial.
 	var btn_skip_tut := Button.new()
 	btn_skip_tut.text = "Skip Tutorial"
@@ -326,6 +421,15 @@ func _ready() -> void:
 			_main.skip_tutorial()
 	)
 	actions_box.add_child(btn_skip_tut)
+	# T-075: view inside the hovered building (inn only in this slice).
+	var btn_view_inside := Button.new()
+	btn_view_inside.text = "View Inside (Enter)"
+	btn_view_inside.name = "ViewInside"
+	btn_view_inside.pressed.connect(func():
+		if _main != null and _main.has_method("view_inside_hovered"):
+			_main.view_inside_hovered()
+	)
+	actions_box.add_child(btn_view_inside)
 	# T-061: toggle weather for testing flow factors.
 	var btn_weather := Button.new()
 	btn_weather.text = "Toggle Weather"
@@ -360,6 +464,52 @@ func _ready() -> void:
 	lbl_help = _make_label("")
 	help_box.add_child(lbl_help)
 
+	# T-048: save and load panel, toggled with F5.
+	save_panel = PanelContainer.new()
+	save_panel.name = "SaveLoadPanel"
+	save_panel.offset_left = 224.0
+	save_panel.offset_top = 40.0
+	save_panel.offset_right = 820.0
+	save_panel.offset_bottom = 280.0
+	save_panel.visible = false
+	add_child(save_panel)
+	var save_box := VBoxContainer.new()
+	save_panel.add_child(save_box)
+	save_box.add_child(_make_label("Save and Load (F5 to close)"))
+	var slot_count48: int = 3
+	if _main != null and _main.has_method("get_save_slot_count"):
+		slot_count48 = int(_main.get_save_slot_count())
+	for si in range(slot_count48):
+		var slot_i: int = si
+		var save_row := HBoxContainer.new()
+		save_box.add_child(save_row)
+		var slot_lbl := _make_label("Slot %d: Empty" % (slot_i + 1))
+		slot_lbl.name = "SaveSlot%d" % (slot_i + 1)
+		slot_lbl.custom_minimum_size = Vector2(360, 0)
+		save_row.add_child(slot_lbl)
+		save_slot_labels.append(slot_lbl)
+		var btn_save_slot := Button.new()
+		btn_save_slot.name = "SaveSlot%dButton" % (slot_i + 1)
+		btn_save_slot.text = "Save"
+		btn_save_slot.pressed.connect(func():
+			save_to_slot(slot_i)
+		)
+		save_row.add_child(btn_save_slot)
+		var btn_load_slot := Button.new()
+		btn_load_slot.name = "LoadSlot%dButton" % (slot_i + 1)
+		btn_load_slot.text = "Load"
+		btn_load_slot.pressed.connect(func():
+			load_from_slot(slot_i)
+		)
+		save_row.add_child(btn_load_slot)
+	lbl_save_error = _make_label("")
+	lbl_save_error.name = "SaveError"
+	save_box.add_child(lbl_save_error)
+	# T-084: short note on what happens to moving people on load.
+	var lbl_save_note := _make_label("Note: passerbys reset on load; residents are restored.")
+	lbl_save_note.name = "SaveNote"
+	save_box.add_child(lbl_save_note)
+
 	# T-060: hover info for a building under the mouse.
 	lbl_hover = _make_label("")
 	lbl_hover.name = "HoverInfo"
@@ -371,6 +521,17 @@ func _ready() -> void:
 	lbl_hover.offset_bottom = 72.0
 	lbl_hover.visible = false
 	add_child(lbl_hover)
+	# T-077: reason line for invalid placement.
+	lbl_build_reason = _make_label("")
+	lbl_build_reason.name = "BuildReason"
+	lbl_build_reason.anchor_left = 0.5
+	lbl_build_reason.anchor_right = 0.5
+	lbl_build_reason.offset_left = -200.0
+	lbl_build_reason.offset_top = 8.0
+	lbl_build_reason.offset_right = 200.0
+	lbl_build_reason.offset_bottom = 32.0
+	lbl_build_reason.visible = false
+	add_child(lbl_build_reason)
 
 	# Tutorial hint above alerts.
 	lbl_hint = _make_label("Tutorial: place an inn (I) to attract passerbys.")
@@ -430,7 +591,181 @@ func _ready() -> void:
 	lbl_alerts.offset_bottom = 0.0
 	lbl_alerts.offset_left = 8.0
 	lbl_alerts.custom_minimum_size = Vector2(400, 0)
+	# T-079: wrap alerts so they stay on screen.
+	lbl_alerts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_alerts.clip_text = true
 	add_child(lbl_alerts)
+
+	# T-075: micro view panel for the inn. Shown instead of the macro panels.
+	micro_panel = PanelContainer.new()
+	micro_panel.name = "MicroPanel"
+	micro_panel.offset_left = 8.0
+	micro_panel.offset_top = 40.0
+	micro_panel.offset_right = 424.0
+	micro_panel.offset_bottom = 300.0
+	micro_panel.visible = false
+	add_child(micro_panel)
+	var micro_box := VBoxContainer.new()
+	micro_panel.add_child(micro_box)
+	lbl_micro_title = _make_label("Inn")
+	lbl_micro_title.name = "MicroTitle"
+	lbl_micro_status = _make_label("Level 1")
+	lbl_micro_status.name = "MicroStatus"
+	lbl_micro_rooms = _make_label("Rooms: 0, occupied beds: 0")
+	lbl_micro_rooms.name = "MicroRooms"
+	lbl_micro_appeal = _make_label("Appeal: 1.0")
+	lbl_micro_appeal.name = "MicroAppeal"
+	lbl_micro_stock = _make_label("Stock: ale 0, food 0")
+	lbl_micro_stock.name = "MicroStock"
+	lbl_micro_income = _make_label("Income per visit: 0")
+	lbl_micro_income.name = "MicroIncome"
+	lbl_micro_visitors = _make_label("Visitors: 0")
+	lbl_micro_visitors.name = "MicroVisitors"
+	var btn_back_town := Button.new()
+	btn_back_town.name = "BackToTown"
+	btn_back_town.text = "Back to town (Esc)"
+	btn_back_town.pressed.connect(func():
+		if _main != null and _main.has_method("exit_micro_view"):
+			_main.exit_micro_view()
+	)
+	for ml in [lbl_micro_title, lbl_micro_status, lbl_micro_rooms, lbl_micro_appeal, lbl_micro_stock, lbl_micro_income, lbl_micro_visitors]:
+		micro_box.add_child(ml)
+	micro_box.add_child(btn_back_town)
+
+	# T-076/T-078: building info panel (shown on hover).
+	context_panel = PanelContainer.new()
+	context_panel.name = "ContextPanel"
+	context_panel.offset_left = 8.0
+	context_panel.offset_top = 40.0
+	context_panel.offset_right = 320.0
+	context_panel.offset_bottom = 260.0
+	context_panel.visible = false
+	add_child(context_panel)
+	info_panel = context_panel
+	hover_panel = context_panel
+	var ctx_box := VBoxContainer.new()
+	context_panel.add_child(ctx_box)
+	lbl_context_title = _make_label("")
+	lbl_context_title.name = "ContextTitle"
+	lbl_context_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ctx_box.add_child(lbl_context_title)
+	lbl_context_info = _make_label("")
+	lbl_context_info.name = "ContextInfo"
+	lbl_context_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_context_info.custom_minimum_size = Vector2(300, 0)
+	ctx_box.add_child(lbl_context_info)
+	lbl_info_hint = _make_label("Press Enter to view inside.")
+	lbl_info_hint.name = "InfoHint"
+	lbl_info_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ctx_box.add_child(lbl_info_hint)
+	# T-067: demolish button; the first click arms it, the second click confirms.
+	var ctx_actions := HBoxContainer.new()
+	ctx_actions.name = "ContextActions"
+	ctx_box.add_child(ctx_actions)
+	btn_demolish = Button.new()
+	btn_demolish.name = "DemolishButton"
+	btn_demolish.text = "Demolish"
+	btn_demolish.pressed.connect(_on_demolish_pressed)
+	ctx_actions.add_child(btn_demolish)
+	btn_demolish_cancel = Button.new()
+	btn_demolish_cancel.name = "DemolishCancel"
+	btn_demolish_cancel.text = "Cancel"
+	btn_demolish_cancel.visible = false
+	btn_demolish_cancel.pressed.connect(_cancel_demolish)
+	ctx_actions.add_child(btn_demolish_cancel)
+
+	# T-086: trade panel for market and caravan trade.
+	trade_panel = PanelContainer.new()
+	trade_panel.name = "TradePanel"
+	trade_panel.offset_left = 224.0
+	trade_panel.offset_top = 40.0
+	trade_panel.offset_right = 700.0
+	trade_panel.offset_bottom = 380.0
+	trade_panel.visible = false
+	add_child(trade_panel)
+	var trade_box := VBoxContainer.new()
+	trade_panel.add_child(trade_box)
+	trade_box.add_child(_make_label("Trade (F6 to close)"))
+	lbl_trade_market = _make_label("Market stock: ale 0, food 0")
+	lbl_trade_market.name = "TradeMarketStock"
+	trade_box.add_child(lbl_trade_market)
+	var trade_market_row := HBoxContainer.new()
+	trade_box.add_child(trade_market_row)
+	for item in [["Buy Ale", "buy_ale"], ["Buy Food", "buy_food"], ["Sell Ale", "sell_ale"], ["Sell Food", "sell_food"]]:
+		var tb := Button.new()
+		tb.text = item[0]
+		tb.name = item[1]
+		var action: String = item[1]
+		tb.pressed.connect(func():
+			_do_trade(action, 1)
+		)
+		trade_market_row.add_child(tb)
+	lbl_trade_caravan = _make_label("Caravan: away")
+	lbl_trade_caravan.name = "TradeCaravan"
+	lbl_trade_caravan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_trade_caravan.custom_minimum_size = Vector2(440, 0)
+	trade_box.add_child(lbl_trade_caravan)
+	var trade_caravan_row := HBoxContainer.new()
+	trade_box.add_child(trade_caravan_row)
+	for item in [["Import Ale", "import_ale"], ["Import Food", "import_food"], ["Export Ale", "export_ale"], ["Export Food", "export_food"]]:
+		var cb := Button.new()
+		cb.text = item[0]
+		cb.name = item[1]
+		var action2: String = item[1]
+		cb.pressed.connect(func():
+			_do_trade(action2, 1)
+		)
+		trade_caravan_row.add_child(cb)
+	lbl_trade_status = _make_label("Choose a trade action.")
+	lbl_trade_status.name = "TradeStatus"
+	lbl_trade_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_trade_status.custom_minimum_size = Vector2(440, 0)
+	trade_box.add_child(lbl_trade_status)
+
+	# T-068: daily event log panel.
+	event_log_panel = PanelContainer.new()
+	event_log_panel.name = "EventLogPanel"
+	event_log_panel.offset_left = 224.0
+	event_log_panel.offset_top = 40.0
+	event_log_panel.offset_right = 760.0
+	event_log_panel.offset_bottom = 520.0
+	event_log_panel.visible = false
+	add_child(event_log_panel)
+	var log_scroll := ScrollContainer.new()
+	log_scroll.name = "EventLogScroll"
+	log_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	event_log_panel.add_child(log_scroll)
+	event_log_box = VBoxContainer.new()
+	event_log_box.name = "EventLogBox"
+	event_log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_scroll.add_child(event_log_box)
+
+	# T-082: goal and next-step panel.
+	goal_panel = PanelContainer.new()
+	goal_panel.name = "GoalPanel"
+	goal_panel.offset_left = 8.0
+	goal_panel.offset_top = 220.0
+	goal_panel.offset_right = 320.0
+	goal_panel.offset_bottom = 320.0
+	goal_panel.visible = true
+	add_child(goal_panel)
+	var goal_box := VBoxContainer.new()
+	goal_panel.add_child(goal_box)
+	lbl_next_step = _make_label("")
+	lbl_next_step.name = "NextStep"
+	lbl_next_step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal_box.add_child(lbl_next_step)
+	lbl_next_action = lbl_next_step
+
+	# T-075: short note when a building has nothing inside (or only the inn is ready).
+	lbl_micro_note = _make_label("")
+	lbl_micro_note.name = "MicroNote"
+	lbl_micro_note.offset_top = 56.0
+	lbl_micro_note.offset_bottom = 76.0
+	lbl_micro_note.offset_left = 224.0
+	lbl_micro_note.custom_minimum_size = Vector2(700, 0)
+	add_child(lbl_micro_note)
 
 func _make_label(text: String) -> Label:
 	var l := Label.new()
@@ -447,6 +782,73 @@ func toggle_help() -> void:
 		help_panel.visible = help_open
 	if lbl_help != null:
 		lbl_help.text = get_help_text()
+	# T-079: opening one panel closes the others that share its space.
+	if help_open:
+		for other in [save_panel, tech_panel, budget_panel, dashboard_panel, trade_panel, event_log_panel]:
+			if other != null:
+				other.visible = false
+		save_open = false
+		tech_open = false
+		budget_open = false
+		dashboard_open = false
+		trade_open = false
+		event_log_open = false
+
+func toggle_save_panel() -> void:
+	save_open = not save_open
+	if save_panel != null:
+		save_panel.visible = save_open
+	if save_open:
+		# T-079: close the other panels that share the space.
+		for other in [help_panel, tech_panel, budget_panel, dashboard_panel, trade_panel, event_log_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		tech_open = false
+		budget_open = false
+		dashboard_open = false
+		trade_open = false
+		event_log_open = false
+		_refresh_save_panel()
+
+func _refresh_save_panel() -> void:
+	if _main == null or not _main.has_method("get_slot_info"):
+		return
+	for i in range(save_slot_labels.size()):
+		var lab: Label = save_slot_labels[i]
+		var info: Dictionary = _main.get_slot_info(i)
+		if not bool(info.get("exists", false)):
+			_set_text(lab, "Slot %d: Empty" % (i + 1))
+		elif not bool(info.get("valid", false)):
+			_set_text(lab, "Slot %d: Broken save" % (i + 1))
+		else:
+			_set_text(lab, "Slot %d: Day %d, Money %d, Population %d" % [i + 1, int(info.get("day", 1)), int(info.get("money", 0)), int(info.get("population", 0))])
+
+func save_to_slot(slot: int) -> bool:
+	if _main == null or not _main.has_method("save_game"):
+		return false
+	var ok: bool = _main.save_game(slot)
+	_refresh_save_panel()
+	if lbl_save_error != null:
+		lbl_save_error.text = "" if ok else "Could not save to slot %d." % (slot + 1)
+	return ok
+
+func load_from_slot(slot: int) -> bool:
+	if _main == null or not _main.has_method("load_game"):
+		return false
+	var ok: bool = _main.load_game(slot)
+	_refresh_save_panel()
+	if lbl_save_error != null:
+		if ok:
+			lbl_save_error.text = ""
+		else:
+			var err: String = ""
+			if "last_load_error" in _main:
+				err = str(_main.last_load_error)
+			if err == "":
+				err = "Could not load slot %d." % (slot + 1)
+			lbl_save_error.text = err
+	return ok
 
 func get_build_prompt_text() -> String:
 	if _main == null:
@@ -468,21 +870,21 @@ func get_hover_info(cell: Vector2i) -> String:
 	var btype: String = str(b[cell])
 	match btype:
 		"inn":
-			var lvl: int = _main.get_inn_level() if _main.has_method("get_inn_level") else 1
-			var rooms: int = _main.get_inn_rooms() if _main.has_method("get_inn_rooms") else 0
-			var occ: int = _main.get_inn_occupied() if _main.has_method("get_inn_occupied") else 0
-			var appeal: float = _main.get_inn_appeal() if _main.has_method("get_inn_appeal") else 1.0
-			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f (stock: ale %d, food %d)" % [cell.x, cell.y, lvl, occ, rooms, appeal, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
+			var lvl: int = _main.get_inn_level_for(cell)
+			var rooms: int = _main.get_inn_rooms_for(cell)
+			var occ: int = _main.get_inn_occupied_for(cell)
+			var appeal: float = _main.get_inn_appeal_for(cell)
+			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f (stock: ale %d, food %d)" % [cell.x, cell.y, lvl, occ, rooms, appeal, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food")]
 		"tavern":
 			var ti: int = int(_main.get_tavern_income()) if _main.has_method("get_tavern_income") else 0
-			return "Tavern (%d,%d) - sells ale; a visit pays %d (stock: ale %d, food %d)" % [cell.x, cell.y, ti, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food")]
+			return "Tavern (%d,%d) - sells ale; a visit pays %d (stock: ale %d, food %d)" % [cell.x, cell.y, ti, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food")]
 		"market":
 			var mi: int = int(_main.get_market_income()) if _main.has_method("get_market_income") else 0
-			return "Market (%d,%d) - sells goods; a visit pays %d (stock: ale %d, food %d, grain %d)" % [cell.x, cell.y, mi, _main.get_building_stock(cell, "ale"), _main.get_building_stock(cell, "food"), _main.get_building_stock(cell, "grain")]
+			return "Market (%d,%d) - sells goods; a visit pays %d (stock: ale %d, food %d, grain %d)" % [cell.x, cell.y, mi, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food"), _main.economy.get_building_stock(cell, "grain")]
 		"housing":
 			return "Housing (%d,%d) - homes for residents" % [cell.x, cell.y]
 		"farm":
-			return "Farm (%d,%d) - grows grain (stock: grain %d)" % [cell.x, cell.y, _main.get_building_stock(cell, "grain")]
+			return "Farm (%d,%d) - grows grain (stock: grain %d)" % [cell.x, cell.y, _main.economy.get_building_stock(cell, "grain")]
 		"counting_house":
 			return "Counting House (%d,%d) - collects taxes" % [cell.x, cell.y]
 		"courthouse":
@@ -490,7 +892,7 @@ func get_hover_info(cell: Vector2i) -> String:
 		"town_hall":
 			return "Town Hall (%d,%d) - town center" % [cell.x, cell.y]
 		"brewery":
-			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)" % [cell.x, cell.y, _main.get_building_stock(cell, "grain"), _main.get_building_stock(cell, "ale")]
+			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)" % [cell.x, cell.y, _main.economy.get_building_stock(cell, "grain"), _main.economy.get_building_stock(cell, "ale")]
 	return "%s (%d,%d)" % [btype.capitalize(), cell.x, cell.y]
 
 func get_alert_text() -> String:
@@ -500,11 +902,35 @@ func get_alert_text() -> String:
 
 func toggle_budget() -> void:
 	budget_open = not budget_open
-	budget_panel.visible = budget_open
+	if budget_panel != null:
+		budget_panel.visible = budget_open
+	if budget_open:
+		# T-079: close the other panels that share the space.
+		for other in [help_panel, save_panel, tech_panel, dashboard_panel, trade_panel, event_log_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		tech_open = false
+		dashboard_open = false
+		trade_open = false
+		event_log_open = false
 
 func toggle_tech() -> void:
 	tech_open = not tech_open
-	tech_panel.visible = tech_open
+	if tech_panel != null:
+		tech_panel.visible = tech_open
+	if tech_open:
+		# T-079: close the other panels that share the space.
+		for other in [help_panel, save_panel, budget_panel, dashboard_panel, trade_panel, event_log_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		budget_open = false
+		dashboard_open = false
+		trade_open = false
+		event_log_open = false
 
 func toggle_debug() -> void:
 	if _main != null and _main.has_method("toggle_debug"):
@@ -516,6 +942,190 @@ func toggle_dashboard() -> void:
 	dashboard_open = not dashboard_open
 	if dashboard_panel != null:
 		dashboard_panel.visible = dashboard_open
+	if dashboard_open:
+		# T-079: close the other panels that share the space.
+		for other in [help_panel, save_panel, tech_panel, budget_panel, trade_panel, event_log_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		tech_open = false
+		budget_open = false
+		trade_open = false
+		event_log_open = false
+
+# T-086: trade panel toggles and actions.
+func toggle_trade_panel() -> void:
+	trade_open = not trade_open
+	if trade_panel != null:
+		trade_panel.visible = trade_open
+	if trade_open:
+		for other in [help_panel, save_panel, tech_panel, budget_panel, dashboard_panel, event_log_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		tech_open = false
+		budget_open = false
+		dashboard_open = false
+		event_log_open = false
+		_update_trade_panel()
+
+func _trade_label(action_name: String) -> String:
+	match action_name:
+		"buy_ale": return "Buy ale"
+		"buy_food": return "Buy food"
+		"sell_ale": return "Sell ale"
+		"sell_food": return "Sell food"
+		"import_ale": return "Import ale"
+		"import_food": return "Import food"
+		"export_ale": return "Export ale"
+		"export_food": return "Export food"
+	return action_name.capitalize()
+
+func _trade_block_reason(action_name: String) -> String:
+	if _main == null:
+		return "no town"
+	match action_name:
+		"buy_ale":
+			if _main.money < int(_main.MARKET_BUY_PRICE_ALE):
+				return "not enough coins"
+			if int(_main.market_ale_stock) < 1:
+				return "no market ale stock"
+		"buy_food":
+			if _main.money < int(_main.MARKET_BUY_PRICE_FOOD):
+				return "not enough coins"
+			if int(_main.market_food_stock) < 1:
+				return "no market food stock"
+		"sell_ale":
+			if _main.economy.get_good_stock("ale") < 1:
+				return "no town ale stock"
+		"sell_food":
+			if _main.economy.get_good_stock("food") < 1:
+				return "no town food stock"
+		"import_ale":
+			if not _main.is_caravan_present():
+				return "no caravan here"
+			if _main.money < _main.get_outside_buy_price_ale():
+				return "not enough coins"
+		"import_food":
+			if not _main.is_caravan_present():
+				return "no caravan here"
+			if _main.money < _main.get_outside_buy_price_food():
+				return "not enough coins"
+		"export_ale":
+			if not _main.is_caravan_present():
+				return "no caravan here"
+			if int(_main.market_ale_stock) < 1:
+				return "no market ale stock"
+		"export_food":
+			if not _main.is_caravan_present():
+				return "no caravan here"
+			if int(_main.market_food_stock) < 1:
+				return "no market food stock"
+	return "requirements not met"
+
+func _do_trade(action_name: String, amount: int = 1) -> bool:
+	if _main == null:
+		return false
+	var ok: bool = false
+	match action_name:
+		"buy_ale": ok = _main.buy_ale(amount)
+		"buy_food": ok = _main.buy_food(amount)
+		"sell_ale": ok = _main.sell_ale(amount)
+		"sell_food": ok = _main.sell_food(amount)
+		"import_ale": ok = _main.import_ale(amount)
+		"import_food": ok = _main.import_food(amount)
+		"export_ale": ok = _main.export_ale(amount)
+		"export_food": ok = _main.export_food(amount)
+	if lbl_trade_status != null:
+		if ok:
+			lbl_trade_status.text = "Done: %s x%d" % [_trade_label(action_name), amount]
+		else:
+			lbl_trade_status.text = "Cannot %s: %s" % [_trade_label(action_name).to_lower(), _trade_block_reason(action_name)]
+	_update_trade_panel()
+	return ok
+
+func _update_trade_panel() -> void:
+	if _main == null or lbl_trade_market == null:
+		return
+	var ma: int = int(_main.market_ale_stock)
+	var mf: int = int(_main.market_food_stock)
+	var ta: int = int(_main.economy.get_good_stock("ale"))
+	var tf: int = int(_main.economy.get_good_stock("food"))
+	_set_text(lbl_trade_market, "Market stock: ale %d, food %d | Town stock: ale %d, food %d" % [ma, mf, ta, tf])
+	var prices: String = "Market prices: buy ale %d, food %d; sell ale %d, food %d" % [int(_main.MARKET_BUY_PRICE_ALE), int(_main.MARKET_BUY_PRICE_FOOD), int(_main.MARKET_SELL_PRICE_ALE), int(_main.MARKET_SELL_PRICE_FOOD)]
+	if _main.is_caravan_present():
+		_set_text(lbl_trade_caravan, "Caravan here. Import ale %d, food %d; export ale %d, food %d. %s" % [int(_main.get_outside_buy_price_ale()), int(_main.get_outside_buy_price_food()), int(_main.get_outside_sell_price_ale()), int(_main.get_outside_sell_price_food()), prices])
+	else:
+		_set_text(lbl_trade_caravan, "Caravan away (import and export wait for it). %s" % prices)
+
+# T-068: daily event log panel.
+func toggle_event_log() -> void:
+	event_log_open = not event_log_open
+	if event_log_panel != null:
+		event_log_panel.visible = event_log_open
+	if event_log_open:
+		for other in [help_panel, save_panel, tech_panel, budget_panel, dashboard_panel, trade_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		tech_open = false
+		budget_open = false
+		dashboard_open = false
+		trade_open = false
+		_day_log_sig = ""
+		_refresh_event_log()
+
+func _refresh_event_log() -> void:
+	if event_log_box == null or _main == null or not _main.has_method("get_day_log"):
+		return
+	var log: Array = _main.get_day_log()
+	var parts: Array = ["Event log (F9 to close)"]
+	for i in range(log.size() - 1, -1, -1):
+		var e: Dictionary = log[i]
+		var line: String = "Day %d: income +%d, expenses -%d, net %+d" % [int(e.get("day", 0)), int(e.get("income", 0)), int(e.get("expenses", 0)), int(e.get("net", 0))]
+		var evs: Array = e.get("events", [])
+		if evs.size() > 0:
+			line += " | " + ", ".join(evs)
+		parts.append(line)
+	if _main.has_method("get_current_day_summary"):
+		var summary: Dictionary = _main.get_current_day_summary()
+		var today: String = "Today (Day %d so far): income +%d, expenses -%d, net %+d" % [int(summary.get("day", 1)), int(summary.get("income", 0)), int(summary.get("expenses", 0)), int(summary.get("net", 0))]
+		var today_evs: Array = summary.get("events", [])
+		if today_evs.size() > 0:
+			today += " | " + ", ".join(today_evs)
+		parts.append(today)
+	var sig: String = "\n".join(parts)
+	if sig == _day_log_sig:
+		return
+	_day_log_sig = sig
+	for c in event_log_box.get_children():
+		c.queue_free()
+	for line in parts:
+		var lbl := _make_label(str(line))
+		lbl.name = "EventLogLine"
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.custom_minimum_size = Vector2(520, 0)
+		event_log_box.add_child(lbl)
+
+# T-067: demolish button handlers.
+func _on_demolish_pressed() -> void:
+	if _main == null or _grid == null:
+		return
+	var cell: Vector2i = _last_ctx_cell
+	if not _grid.buildings.has(cell):
+		return
+	if _pending_demolish_cell != cell:
+		_pending_demolish_cell = cell
+		return
+	if _main.has_method("demolish_building"):
+		_main.demolish_building(cell)
+	_cancel_demolish()
+
+func _cancel_demolish() -> void:
+	_pending_demolish_cell = Vector2i(-1, -1)
 
 func toggle_god() -> void:
 	if _main != null and _main.has_method("toggle_god"):
@@ -538,6 +1148,9 @@ func _tech_status(tech_id: String, tech: Dictionary) -> String:
 	return "Available"
 
 func _unhandled_input(event: InputEvent) -> void:
+	# T-079: in the micro view, macro panels must not open over the MicroPanel.
+	if _main != null and _main.has_method("is_micro_view") and bool(_main.is_micro_view()):
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_B:
 			toggle_budget()
@@ -554,8 +1167,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_dashboard()
 		elif event.keycode == KEY_F3:
 			toggle_god()
+		elif event.keycode == KEY_F5:
+			toggle_save_panel()
+		elif event.keycode == KEY_F6:
+			toggle_trade_panel()
+		elif event.keycode == KEY_F9:
+			toggle_event_log()
 		elif event.keycode == KEY_F10:
 			toggle_help()
+		elif event.keycode == KEY_A:
+			auto_pause_enabled = not auto_pause_enabled
+			if btn_auto_pause != null:
+				btn_auto_pause.text = "Auto-pause: %s (A)" % ("on" if auto_pause_enabled else "off")
+			if not auto_pause_enabled and lbl_alerts != null:
+				lbl_alerts.modulate = Color.WHITE
 		elif event.keycode == KEY_F4:
 			if _main != null and _main.has_method("grant_money") and _main.is_god_mode():
 				_main.grant_money(1000)
@@ -591,10 +1216,38 @@ func _world_to_screen(world_pos: Vector3) -> Vector2:
 		return Vector2(world_pos.x, world_pos.z)
 	return cam.unproject_position(world_pos)
 
+# T-075: fill the inn micro panel from the live town state (one simulation).
+func _update_micro_panel() -> void:
+	if _main == null:
+		return
+	var cell: Vector2i = _main.get_micro_view_cell()
+	_set_text(lbl_micro_title, "Inn (%d,%d)" % [cell.x, cell.y])
+	var lvl76: int = _main.get_inn_level_for(cell)
+	var rooms76: int = _main.get_inn_rooms_for(cell)
+	var occ76: int = _main.get_inn_occupied_for(cell)
+	var appeal76: float = _main.get_inn_appeal_for(cell)
+	_set_text(lbl_micro_status, "Level %d" % lvl76)
+	_set_text(lbl_micro_rooms, "Rooms: %d, occupied beds: %d" % [rooms76, occ76])
+	_set_text(lbl_micro_appeal, "Appeal: %.1f" % appeal76)
+	_set_text(lbl_micro_stock, "Stock: ale %d, food %d" % [int(_main.economy.get_building_stock(cell, "ale")), int(_main.economy.get_building_stock(cell, "food"))])
+	_set_text(lbl_micro_income, "Income per visit: %d" % int(_main.get_income_per_visit()))
+	_set_text(lbl_micro_visitors, "Visitors: %d" % int(_main.get_inn_occupied()))
+
 func _update_warning_markers(delta: float) -> void:
 	if _grid == null or not is_instance_valid(_grid) or _main == null:
 		return
 	if not ("buildings" in _grid):
+		return
+	# T-075: warning markers belong to the macro view; clear them in the micro view.
+	if _main.has_method("is_micro_view") and _main.is_micro_view():
+		for mcell in _warning_markers:
+			var mlbl: Label = _warning_markers[mcell]
+			if is_instance_valid(mlbl):
+				mlbl.queue_free()
+		_warning_markers.clear()
+		_warning_targets.clear()
+		_warning_recompute_timer = 0.0
+		_last_warning_building_count = -1
 		return
 	var building_count: int = _grid.buildings.size()
 	var force: bool = (delta == 0.0
@@ -604,34 +1257,37 @@ func _update_warning_markers(delta: float) -> void:
 	if force or _warning_recompute_timer >= 0.25:
 		_warning_recompute_timer = 0.0
 		_last_warning_building_count = building_count
-		var targets: Dictionary = {}
+		var new_targets: Dictionary = {}
 		if _grid.has_method("get_unreachable_businesses"):
 			for b in _grid.get_unreachable_businesses():
 				var key := Vector2i(int(b.get("x", 0)), int(b.get("y", 0)))
-				targets[key] = str(b.get("problem", "cannot get visitors"))
+				new_targets[key] = str(b.get("problem", "cannot get visitors"))
 		var buildings: Dictionary = _grid.buildings
 		for cell in buildings:
 			var btype: String = str(buildings[cell])
 			var reason: String = ""
-			if btype == "brewery" and _main.get_building_stock(cell, "grain") <= 0:
+			# Input empty warnings.
+			if btype == "brewery" and _main.economy.get_building_stock(cell, "grain") <= 0:
 				reason = "low grain stock"
-			elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "ale") <= 0:
+			elif (btype == "inn" or btype == "tavern") and _main.economy.get_building_stock(cell, "ale") <= 0:
 				reason = "low ale stock"
-			elif (btype == "inn" or btype == "tavern") and _main.get_building_stock(cell, "food") <= 0:
+			elif (btype == "inn" or btype == "tavern") and _main.economy.get_building_stock(cell, "food") <= 0:
 				reason = "low food stock"
+			# Output full warnings.
 			if reason == "":
-				if btype == "farm" and _main.get_building_stock(cell, "grain") >= _main.GOOD_STOCK_CAP:
+				if btype == "farm" and _main.economy.get_building_stock(cell, "grain") >= _main.GOOD_STOCK_CAP:
 					reason = "grain storage full"
-				elif btype == "brewery" and _main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP:
+				elif btype == "brewery" and _main.economy.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP:
 					reason = "ale storage full"
 				elif (btype == "inn" or btype == "tavern") and (
-					_main.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP
-					or _main.get_building_stock(cell, "food") >= _main.GOOD_STOCK_CAP):
+					_main.economy.get_building_stock(cell, "ale") >= _main.GOOD_STOCK_CAP
+					or _main.economy.get_building_stock(cell, "food") >= _main.GOOD_STOCK_CAP):
 					reason = "storage full"
 			if reason != "":
-				targets[cell] = reason
-		_warning_targets = targets
+				new_targets[cell] = reason
+		_warning_targets = new_targets
 	var targets: Dictionary = _warning_targets
+	# ensure markers exist and update positions
 	for cell in targets:
 		if not _warning_markers.has(cell):
 			var lbl := Label.new()
@@ -645,13 +1301,16 @@ func _update_warning_markers(delta: float) -> void:
 			ls.outline_color = Color(0.0, 0.0, 0.0, 1.0)
 			lbl.label_settings = ls
 			lbl.custom_minimum_size = Vector2(32, 32)
-			lbl.z_index = 200
+			lbl.z_index = 50
 			add_child(lbl)
 			_warning_markers[cell] = lbl
 		var lbl: Label = _warning_markers[cell]
 		lbl.set_meta("reason", str(targets[cell]))
-		var world_pos := Vector3((cell.x + 0.5) * 64.0, 0.0, (cell.y + 0.5) * 64.0)
-		lbl.position = _world_to_screen(world_pos) + Vector2(-16.0, -48.0)
+		# T-083: position the marker above the building top, so it stays put at any zoom/yaw.
+		var world_pos := Vector3((cell.x + 0.5) * 64.0, 64.0, (cell.y + 0.5) * 64.0)
+		var screen_pos := _world_to_screen(world_pos)
+		lbl.position = screen_pos + Vector2(-16.0, -24.0)
+	# remove markers no longer needed
 	var to_remove: Array = []
 	for cell in _warning_markers:
 		if not targets.has(cell):
@@ -689,6 +1348,30 @@ func _process(_delta: float) -> void:
 			lbl_money.modulate = Color.WHITE
 	if _main != null:
 		_set_text(lbl_build, get_build_prompt_text())
+	# T-075: the micro view hides the macro panels and shows the inn panel.
+	var micro75: bool = _main.has_method("is_micro_view") and bool(_main.is_micro_view())
+	if micro_panel != null and micro_panel.visible != micro75:
+		micro_panel.visible = micro75
+	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel, lbl_build_reason, lbl_info_hint, goal_panel]:
+		if macro_item75 != null and macro_item75.visible == micro75:
+			macro_item75.visible = not micro75
+	if micro75:
+		# T-086/T-068: trade and event log belong to the macro view.
+		trade_open = false
+		event_log_open = false
+		if trade_panel != null and trade_panel.visible:
+			trade_panel.visible = false
+		if event_log_panel != null and event_log_panel.visible:
+			event_log_panel.visible = false
+		_cancel_demolish()
+	if micro75 and micro_panel != null:
+		_update_micro_panel()
+	if lbl_micro_note != null:
+		var note75: String = ""
+		if _main.has_method("get_micro_note"):
+			note75 = str(_main.get_micro_note())
+		_set_text(lbl_micro_note, note75)
+		lbl_micro_note.visible = note75 != ""
 	# T-045: show progress toward the early-game goal.
 	if not _goal_met and _main.population >= GOAL_POP and _main.money >= GOAL_MONEY:
 		_goal_met = true
@@ -696,19 +1379,109 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_goal, "Goal met: town thrives!")
 	else:
 		_set_text(lbl_goal, "Goal: pop %d/%d, coins %d/%d" % [_main.population, GOAL_POP, _main.money, GOAL_MONEY])
+	if lbl_next_step != null and _main != null and _main.has_method("get_next_step"):
+		_set_text(lbl_next_step, _main.get_next_step())
 	_set_text(lbl_pop, "Population: %d" % _main.population)
 	_set_text(lbl_happy, "Happiness: %d" % int(_main.happiness))
+	# T-048: keep the save slot previews current while the panel is open.
+	if save_panel != null and save_open:
+		_refresh_save_panel()
+	# T-086/T-068: keep trade and event log panels current while open.
+	if not micro75 and trade_open and trade_panel != null:
+		_update_trade_panel()
+	if not micro75 and event_log_open and event_log_panel != null:
+		_refresh_event_log()
 	# T-060: hover info for the building under the mouse.
 	# T-064: hide hover while the budget panel is open to avoid overlap.
 	if lbl_hover != null and _grid != null and _main != null:
-		var hover_cell: Vector2i = _grid.screen_to_cell(_main.get_viewport().get_mouse_position())
+		var _mouse_pos_h: Vector2 = _main.get_viewport().get_mouse_position()
+		var hover_cell: Vector2i
+		if _mouse_pos_h == _last_hover_mouse_pos:
+			hover_cell = _last_hover_cell
+		else:
+			_last_hover_mouse_pos = _mouse_pos_h
+			hover_cell = _grid.screen_to_cell(_mouse_pos_h)
+			_last_hover_cell = hover_cell
 		var hover_text: String = get_hover_info(hover_cell)
 		if _warning_markers.has(hover_cell):
 			var m: Label = _warning_markers[hover_cell]
 			if is_instance_valid(m) and m.has_meta("reason"):
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
-		lbl_hover.visible = hover_text != "" and not budget_open
+		lbl_hover.visible = hover_text != "" and not budget_open and not help_open and not tech_open and not save_open and not trade_open and not event_log_open and not micro75
+	# T-077: placement hologram follows the cursor in build mode.
+	if _grid != null and _main != null and not micro75:
+		var bm: String = str(_main.build_mode)
+		if bm != "":
+			var hcell: Vector2i = _grid.screen_to_cell(_main.get_viewport().get_mouse_position())
+			var reason: String = ""
+			if _main.has_method("get_placement_reason"):
+				reason = _main.get_placement_reason(hcell, bm)
+			var valid: bool = (reason == "")
+			if _grid.has_method("show_hologram"):
+				_grid.show_hologram(bm, hcell, valid)
+			if lbl_build_reason != null:
+				if reason != "":
+					_set_text(lbl_build_reason, reason)
+					lbl_build_reason.visible = true
+				else:
+					lbl_build_reason.visible = false
+		else:
+			if _grid.has_method("hide_hologram"):
+				_grid.hide_hologram()
+			if lbl_build_reason != null:
+				lbl_build_reason.visible = false
+	# T-076/T-078: show building info panel on hover.
+	if context_panel != null and _grid != null and _main != null and (micro75 or str(_main.build_mode) != ""):
+		if context_panel.visible:
+			context_panel.visible = false
+		_cancel_demolish()
+	if context_panel != null and _grid != null and _main != null and not micro75 and str(_main.build_mode) == "":
+		var mouse_pos: Vector2 = _main.get_viewport().get_mouse_position()
+		# T-067: keep the panel open while the mouse is over it, so its buttons are clickable.
+		var over_ctx: bool = context_panel.visible and context_panel.get_global_rect().has_point(mouse_pos)
+		var ctx_cell: Vector2i
+		if over_ctx:
+			ctx_cell = _last_ctx_cell
+		elif mouse_pos != _last_mouse_pos:
+			_last_mouse_pos = mouse_pos
+			ctx_cell = _grid.screen_to_cell(mouse_pos)
+			_last_ctx_cell = ctx_cell
+		else:
+			ctx_cell = _last_ctx_cell
+		if _grid.buildings.has(ctx_cell):
+			var btype: String = str(_grid.buildings[ctx_cell])
+			if not context_panel.visible:
+				context_panel.visible = true
+			if lbl_context_title != null:
+				_set_text(lbl_context_title, btype.capitalize() + " (%d,%d)" % [ctx_cell.x, ctx_cell.y])
+			if lbl_context_info != null:
+				var info: String = get_hover_info(ctx_cell)
+				_set_text(lbl_context_info, info)
+			if lbl_info_hint != null:
+				var btype2: String = str(_grid.buildings[ctx_cell])
+				lbl_info_hint.visible = (btype2 == "inn")
+			# T-067: demolish button state (first click arms, second confirms).
+			if _pending_demolish_cell != Vector2i(-1, -1) and _pending_demolish_cell != ctx_cell:
+				_cancel_demolish()
+			if btn_demolish != null:
+				var refund: int = int(_main.get_demolish_refund(ctx_cell)) if _main.has_method("get_demolish_refund") else 0
+				if _pending_demolish_cell == ctx_cell:
+					var armed: String = "Confirm demolish (+%d)" % refund
+					if btn_demolish.text != armed:
+						btn_demolish.text = armed
+					if btn_demolish_cancel != null and not btn_demolish_cancel.visible:
+						btn_demolish_cancel.visible = true
+				else:
+					var idle: String = "Demolish (+%d coins)" % refund
+					if btn_demolish.text != idle:
+						btn_demolish.text = idle
+					if btn_demolish_cancel != null and btn_demolish_cancel.visible:
+						btn_demolish_cancel.visible = false
+		else:
+			if context_panel.visible:
+				context_panel.visible = false
+			_cancel_demolish()
 	# Tutorial hint: guided objectives (Phase 12, T-028).
 	if lbl_hint != null and _main != null and _main.has_method("get_tutorial_text"):
 		_set_text(lbl_hint, _main.get_tutorial_text())
@@ -782,15 +1555,22 @@ func _process(_delta: float) -> void:
 		_set_text(lbl_dash_pop, "Population: %d" % _main.population)
 		if lbl_dash_spawn != null and _main.has_method("get_spawn_interval"):
 			_set_text(lbl_dash_spawn, "Spawn: %.1fs (%s, %s)" % [_main.get_spawn_interval(), _main.get_weather(), ("day" if (_main.time_sys != null and _main.time_sys.hour >= 6.0 and _main.time_sys.hour < 18.0) else "night")])
+	var _s_ale: int = 0
+	var _s_food: int = 0
+	var _s_grain: int = 0
+	if _main != null:
+		_s_ale = _main.economy.get_good_stock("ale")
+		_s_food = _main.economy.get_good_stock("food")
+		_s_grain = _main.economy.get_good_stock("grain")
 	if lbl_stock != null and _main != null:
-		_set_text(lbl_stock, "Total stock: ale %d, food %d, grain %d" % [_main.get_good_stock("ale"), _main.get_good_stock("food"), _main.get_good_stock("grain")])
+		_set_text(lbl_stock, "Total stock: ale %d, food %d, grain %d" % [_s_ale, _s_food, _s_grain])
 	if lbl_alerts != null and _main != null:
 		var alerts: Array = []
-		if _main.get_good_stock("ale") <= 0:
+		if _s_ale <= 0:
 			alerts.append("Low ale")
-		if _main.get_good_stock("food") + _main.get_good_stock("grain") <= 0:
+		if _s_food + _s_grain <= 0:
 			alerts.append("Low food")
-		if _main.get_good_stock("grain") <= 0:
+		if _s_grain <= 0:
 			alerts.append("Low grain")
 		if _main.money < 20:
 			alerts.append("Low money")
@@ -804,6 +1584,29 @@ func _process(_delta: float) -> void:
 			_set_text(lbl_alerts, "Alerts: none")
 		else:
 			_set_text(lbl_alerts, "Alerts: " + ", ".join(alerts))
+		# T-071: auto-pause on a new alert.
+		var new_alerts: Array = []
+		for a in alerts:
+			if not _prev_alerts.has(a):
+				new_alerts.append(a)
+		var currently_paused: bool = (_ts != null and _ts.paused)
+		if _first_alert_check:
+			_first_alert_check = false
+		elif auto_pause_enabled and not currently_paused and new_alerts.size() > 0 and _auto_paused_alert == "":
+			if _main.has_method("toggle_pause"):
+				_main.toggle_pause()
+			_auto_paused_alert = str(new_alerts[0])
+			if lbl_alerts != null:
+				lbl_alerts.modulate = Color(1.0, 0.3, 0.3)
+		# Reset highlight when alerts clear or auto-pause is off.
+		if alerts.is_empty() or not auto_pause_enabled:
+			if lbl_alerts != null:
+				lbl_alerts.modulate = Color.WHITE
+		_prev_alerts = alerts.duplicate()
+		# Track pause state to detect unpause and clear the auto-paused alert.
+		if _was_paused and not currently_paused:
+			_auto_paused_alert = ""
+		_was_paused = currently_paused
 	_update_warning_markers(_delta)
 	if budget_open and lbl_budget_income != null:
 		var budget: Dictionary = {"income": 0, "expenses": 0, "net": 0}

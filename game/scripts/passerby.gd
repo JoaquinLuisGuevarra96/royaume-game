@@ -44,6 +44,7 @@ func _ready() -> void:
 	_sprite = Sprite3D.new()
 	_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_sprite.shaded = false
+	_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	_sprite.texture = tex
 	if tex != null:
 		var tw := float(tex.get_width())

@@ -16,18 +16,26 @@ const MIN_PITCH_DEG := 30.0
 const MAX_PITCH_DEG := 60.0
 # DST keeps FOV fixed; zoom comes from distance and pitch, not from FOV.
 const FOV_DEG := 35.0
-# Map bounds (24 x 16 cells of 64), so focus stays on the map.
-const MAP_MIN := Vector2(0.0, 0.0)
-const MAP_MAX := Vector2(1536.0, 1024.0)
-
 var _yaw := 0.0
 var _pivot := DEFAULT_PIVOT
 var _zoom_start := 700.0
 var _zoom_target := 700.0
 var _zoom_elapsed := 0.0
-var _focus_start := DEFAULT_PIVOT
-var _focus_target := DEFAULT_PIVOT
 var _zooming := false
+# T-075: micro view (view inside a building). The macro view state is saved on
+# entry and restored on exit, so the town view returns exactly as it was.
+const MICRO_SIZE := 260.0
+const DEFAULT_SIZE := 700.0
+var _micro_active := false
+var _saved_pivot := DEFAULT_PIVOT
+var _saved_size := DEFAULT_SIZE
+var _saved_zoom_start := DEFAULT_SIZE
+var _saved_zoom_target := DEFAULT_SIZE
+var _saved_zoom_elapsed := 0.0
+var _saved_zooming := false
+var _saved_yaw := 0.0
+var _dragging := false
+var _drag_start_pivot := Vector3.ZERO
 
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
@@ -39,6 +47,32 @@ func _ready() -> void:
 	_apply_rotation()
 
 func _unhandled_input(event: InputEvent) -> void:
+	# T-075: the micro view holds a fixed camera; it ignores zoom, yaw and pan keys.
+	if _micro_active:
+		_dragging = false
+		return
+	# T-069: right/middle mouse drag pans the view.
+	if event is InputEventMouseButton:
+		if event.pressed and (event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE):
+			_dragging = true
+			_drag_start_pivot = _pivot
+			return
+		if not event.pressed and (event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE):
+			_dragging = false
+			return
+	if event is InputEventMouseMotion and _dragging:
+		var viewport := get_viewport()
+		var vp_size := Vector2(1280.0, 720.0)
+		if viewport != null:
+			var r := viewport.get_visible_rect().size
+			if r.y > 0.0:
+				vp_size = r
+		var scale := size / maxf(vp_size.y, 1.0)
+		var basis := Basis(Vector3.UP, _yaw)
+		var pan := basis * Vector3(event.relative.x * scale, 0.0, event.relative.y * scale)
+		_pivot += pan
+		_apply_rotation()
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom_by(1.0)
@@ -59,33 +93,13 @@ func _ease_out_cubic(t: float) -> float:
 
 # A wheel notch sets a new zoom target. The view eases to it in _process.
 # Each notch changes the view size by the same ratio (exponential).
+# Zoom stays centered on the pivot (the screen center ground point), not on
+# the mouse cursor, so the view never drifts while zooming.
 func _zoom_by(direction: float) -> void:
 	_zoom_target = clampf(_zoom_target * pow(ZOOM_IN_FACTOR, direction), ZOOM_MIN, ZOOM_MAX)
 	_zoom_start = size
 	_zoom_elapsed = 0.0
-	# Focus eases toward the ground point under the cursor, so the zoom
-	# is centered on what the player looks at.
-	_focus_start = _pivot
-	_focus_target = _clamp_to_map(_cursor_ground_point())
 	_zooming = true
-
-# Ground point (y = 0 plane) under a screen position.
-func _ground_point_at(screen_pos: Vector2) -> Vector3:
-	var from := project_ray_origin(screen_pos)
-	var dir := project_ray_normal(screen_pos)
-	if absf(dir.y) < 0.0001:
-		return _pivot
-	var hit := from + dir * (-from.y / dir.y)
-	return Vector3(hit.x, 0.0, hit.z)
-
-func _cursor_ground_point() -> Vector3:
-	var vp := get_viewport()
-	if vp == null:
-		return _pivot
-	return _ground_point_at(vp.get_mouse_position())
-
-func _clamp_to_map(p: Vector3) -> Vector3:
-	return Vector3(clampf(p.x, MAP_MIN.x, MAP_MAX.x), 0.0, clampf(p.z, MAP_MIN.y, MAP_MAX.y))
 
 # Pitch from zoom distance: 30 degrees at min zoom, 60 degrees at max zoom,
 # linear in between. It follows the eased zoom size, so it moves smoothly.
@@ -101,6 +115,9 @@ func _apply_rotation() -> void:
 	look_at(_pivot, Vector3.UP)
 
 func _process(delta: float) -> void:
+	# T-075: no pan or zoom easing while the micro view is shown.
+	if _micro_active:
+		return
 	var moved := false
 	var dir := Vector3.ZERO
 	if Input.is_action_pressed("move_left"):
@@ -115,18 +132,64 @@ func _process(delta: float) -> void:
 		var basis := Basis(Vector3.UP, _yaw)
 		var pan := basis * dir.normalized() * PAN_SPEED * delta
 		_pivot += pan
-		if _zooming:
-			_focus_start += pan
-			_focus_target += pan
 		moved = true
 	if _zooming:
 		_zoom_elapsed += delta
 		var t := clampf(_zoom_elapsed / ZOOM_DURATION, 0.0, 1.0)
 		var e := _ease_out_cubic(t)
 		size = lerpf(_zoom_start, _zoom_target, e)
-		_pivot = _focus_start.lerp(_focus_target, e)
 		moved = true
 		if t >= 1.0:
 			_zooming = false
 	if moved:
 		_apply_rotation()
+
+func is_micro_active() -> bool:
+	return _micro_active
+
+# T-075: save the macro view, then aim the camera close at the building cell.
+# The micro view keeps the macro yaw for its starting side.
+func enter_micro(cell: Vector2i) -> void:
+	if _micro_active:
+		return
+	_saved_pivot = _pivot
+	_saved_size = size
+	_saved_zoom_start = _zoom_start
+	_saved_zoom_target = _zoom_target
+	_saved_zoom_elapsed = _zoom_elapsed
+	_saved_zooming = _zooming
+	_saved_yaw = _yaw
+	_micro_active = true
+	_zooming = false
+	size = MICRO_SIZE
+	_zoom_start = MICRO_SIZE
+	_zoom_target = MICRO_SIZE
+	_zoom_elapsed = 0.0
+	_pivot = Vector3((cell.x + 0.5) * 64.0, 0.0, (cell.y + 0.5) * 64.0)
+	_apply_rotation()
+
+# T-075: restore the macro view exactly as it was before entering.
+func exit_micro() -> void:
+	if not _micro_active:
+		return
+	_micro_active = false
+	_pivot = _saved_pivot
+	size = _saved_size
+	_zoom_start = _saved_zoom_start
+	_zoom_target = _saved_zoom_target
+	_zoom_elapsed = _saved_zoom_elapsed
+	_zooming = _saved_zooming
+	_yaw = _saved_yaw
+	_apply_rotation()
+
+# T-075 AC-5: a load always opens the macro view at the default camera.
+func reset_to_default() -> void:
+	_micro_active = false
+	_pivot = DEFAULT_PIVOT
+	size = DEFAULT_SIZE
+	_zoom_start = DEFAULT_SIZE
+	_zoom_target = DEFAULT_SIZE
+	_zoom_elapsed = 0.0
+	_zooming = false
+	_yaw = 0.0
+	_apply_rotation()
