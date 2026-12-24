@@ -75,6 +75,8 @@ var _money_flash_color: Color = Color.WHITE
 # T-047: floating income text at a building.
 const INCOME_FLOAT_DURATION := 0.9
 const INCOME_FLOAT_RISE := 36.0
+# T-089: developer path overlay lines (F1).
+var _debug_lines: Array = []
 # T-047: warning markers above buildings with a stock shortage or other alert.
 var _warning_markers: Dictionary = {}
 var _warning_targets: Dictionary = {}
@@ -1221,6 +1223,64 @@ func _world_to_screen(world_pos: Vector3) -> Vector2:
 		return Vector2(world_pos.x, world_pos.z)
 	return cam.unproject_position(world_pos)
 
+# T-089: developer overlay. Yellow is the road path from the hovered building
+# to a supplier; cyan is a live cart route. F1 turns it on and off.
+const DEBUG_ROAD_COLOR := Color(1.0, 0.9, 0.2, 0.9)
+const DEBUG_CART_COLOR := Color(0.3, 0.9, 1.0, 0.9)
+
+func _debug_goods_for(cell: Vector2i) -> Array:
+	if _grid == null or not _grid.buildings.has(cell):
+		return []
+	var btype: String = str(_grid.buildings[cell])
+	var def: Dictionary = _main.get_business_def(btype)
+	if not def.is_empty():
+		return def.get("inputs", {}).keys()
+	if btype == "inn" or btype == "tavern" or btype == "market" or btype == "housing":
+		return ["ale", "food"]
+	return []
+
+func _get_debug_line(index: int) -> Line2D:
+	while _debug_lines.size() <= index:
+		var ln := Line2D.new()
+		ln.width = 3.0
+		ln.z_index = 40
+		ln.visible = false
+		add_child(ln)
+		_debug_lines.append(ln)
+	return _debug_lines[index]
+
+func _hide_debug_lines(from_index: int) -> void:
+	for i in range(from_index, _debug_lines.size()):
+		_debug_lines[i].visible = false
+
+func _draw_debug_path(index: int, path: Array, color: Color) -> int:
+	if path.size() < 2:
+		return index
+	var pts := PackedVector2Array()
+	for c in path:
+		pts.append(_world_to_screen(Vector3((c.x + 0.5) * 64.0, 8.0, (c.y + 0.5) * 64.0)))
+	var ln := _get_debug_line(index)
+	ln.points = pts
+	ln.default_color = color
+	ln.visible = true
+	return index + 1
+
+func _update_debug_paths(active: bool) -> void:
+	if not active or _main == null or _grid == null:
+		_hide_debug_lines(0)
+		return
+	var idx: int = 0
+	var cell: Vector2i = _main.hover_cell
+	if _grid.buildings.has(cell):
+		for good in _debug_goods_for(cell):
+			var source: Vector2i = _main.economy.find_road_supplier(cell, good)
+			if source == Vector2i(-1, -1):
+				continue
+			idx = _draw_debug_path(idx, _main.economy.get_road_path(source, cell), DEBUG_ROAD_COLOR)
+	for h in _main.economy.hauls:
+		idx = _draw_debug_path(idx, h["path"], DEBUG_CART_COLOR)
+	_hide_debug_lines(idx)
+
 # T-075: fill the inn micro panel from the live town state (one simulation).
 func _update_micro_panel() -> void:
 	if _main == null:
@@ -1557,6 +1617,7 @@ func _process(_delta: float) -> void:
 			debug_overlay.visible = dm
 		if dm and _main.has_method("get_debug_overlay_text"):
 			debug_overlay.text = _main.get_debug_overlay_text()
+		_update_debug_paths(dm)
 	# Dashboard (developer tools, T-020).
 	if dashboard_panel != null and _main != null and dashboard_open:
 		_set_text(lbl_dash_money, "Money: %d" % _main.money)
