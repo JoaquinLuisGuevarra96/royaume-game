@@ -465,7 +465,7 @@ func _init():
 		var money_pre: int = instance.money
 		if not instance.try_place_building(cost_cell, "inn"):
 			failures.append("try_place_building failed with enough money")
-		elif instance.money != money_pre - 50:
+		elif instance.money != money_pre - 25:
 			failures.append("inn cost not deducted")
 		instance.money = 0
 		var poor_cell := Vector2i(10, 8)

@@ -24,6 +24,9 @@ var lbl_techs: Dictionary = {}
 var btn_techs: Dictionary = {}
 var lbl_build: Label
 var lbl_hover: Label
+# T-052: advisor quest.
+var advisor_panel: PanelContainer
+var lbl_quest: Label
 # T-077: placement hologram reason line.
 var lbl_build_reason: Label
 var help_panel: PanelContainer
@@ -801,6 +804,23 @@ func _ready() -> void:
 	goal_box.add_child(lbl_next_step)
 	lbl_next_action = lbl_next_step
 
+	# T-052: advisor quest panel.
+	advisor_panel = PanelContainer.new()
+	advisor_panel.name = "AdvisorPanel"
+	advisor_panel.offset_left = 8.0
+	advisor_panel.offset_top = 330.0
+	advisor_panel.offset_right = 320.0
+	advisor_panel.offset_bottom = 380.0
+	advisor_panel.visible = true
+	add_child(advisor_panel)
+	var adv_box := VBoxContainer.new()
+	advisor_panel.add_child(adv_box)
+	lbl_quest = _make_label("")
+	lbl_quest.name = "QuestLabel"
+	lbl_quest.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_quest.custom_minimum_size = Vector2(300, 0)
+	adv_box.add_child(lbl_quest)
+
 	# T-075: short note when a building has nothing inside (or only the inn is ready).
 	lbl_micro_note = _make_label("")
 	lbl_micro_note.name = "MicroNote"
@@ -1453,6 +1473,9 @@ func _process(_delta: float) -> void:
 		_money_flash_color = Color(0.3, 0.9, 0.4) if _main.money > _last_money else Color(0.95, 0.35, 0.35)
 	_last_money = _main.money
 	_set_text(lbl_money, "Money: %d" % _main.money)
+	# T-052: advisor quest label.
+	if lbl_quest != null and _main.has_method("get_quest_text"):
+		_set_text(lbl_quest, _main.get_quest_text())
 	if _money_flash > 0.0:
 		_money_flash -= _delta
 		if lbl_money != null:
