@@ -44,6 +44,7 @@ var font_scale_index: int = 0
 const FONT_SCALES := [1.0, 1.25, 1.5]
 var lbl_stock: Label
 var build_menu: PanelContainer
+var btn_toggle_build: Button
 var lbl_hint: Label
 var lbl_sound: Label
 var lbl_trade: Label
@@ -287,6 +288,16 @@ func _ready() -> void:
 	build_menu.offset_right = 214.0
 	build_menu.offset_bottom = 680.0
 	add_child(build_menu)
+	# T-089: collapsible build/actions menu toggle.
+	btn_toggle_build = Button.new()
+	btn_toggle_build.name = "ToggleBuildMenu"
+	btn_toggle_build.text = "Hide Build Menu"
+	btn_toggle_build.offset_left = 8.0
+	btn_toggle_build.offset_top = 8.0
+	btn_toggle_build.offset_right = 160.0
+	btn_toggle_build.offset_bottom = 36.0
+	btn_toggle_build.pressed.connect(_toggle_build_menu)
+	add_child(btn_toggle_build)
 	# T-063: split Buildings and Actions into two tabs so Buildings are easy to scan.
 	var build_tabs := TabContainer.new()
 	build_tabs.name = "BuildTabs"
@@ -559,26 +570,26 @@ func _ready() -> void:
 	lbl_save_note.name = "SaveNote"
 	save_box.add_child(lbl_save_note)
 
-	# T-060: hover info for a building under the mouse.
+	# T-060: hover info for a building under the mouse (follows cursor).
 	lbl_hover = _make_label("")
 	lbl_hover.name = "HoverInfo"
-	lbl_hover.anchor_left = 1.0
-	lbl_hover.anchor_right = 1.0
-	lbl_hover.offset_left = -560.0
-	lbl_hover.offset_top = 40.0
-	lbl_hover.offset_right = -8.0
+	lbl_hover.anchor_left = 0.0
+	lbl_hover.anchor_right = 0.0
+	lbl_hover.offset_left = 0.0
+	lbl_hover.offset_top = 0.0
+	lbl_hover.offset_right = 360.0
 	lbl_hover.offset_bottom = 72.0
 	lbl_hover.visible = false
 	add_child(lbl_hover)
-	# T-077: reason line for invalid placement.
+	# T-077: reason line for invalid placement (follows cursor).
 	lbl_build_reason = _make_label("")
 	lbl_build_reason.name = "BuildReason"
-	lbl_build_reason.anchor_left = 0.5
-	lbl_build_reason.anchor_right = 0.5
-	lbl_build_reason.offset_left = -200.0
-	lbl_build_reason.offset_top = 8.0
-	lbl_build_reason.offset_right = 200.0
-	lbl_build_reason.offset_bottom = 32.0
+	lbl_build_reason.anchor_left = 0.0
+	lbl_build_reason.anchor_right = 0.0
+	lbl_build_reason.offset_left = 0.0
+	lbl_build_reason.offset_top = 0.0
+	lbl_build_reason.offset_right = 260.0
+	lbl_build_reason.offset_bottom = 24.0
 	lbl_build_reason.visible = false
 	add_child(lbl_build_reason)
 
@@ -586,13 +597,17 @@ func _ready() -> void:
 	lbl_hint = _make_label("Tutorial: place an inn (I) to attract passerbys.")
 	lbl_hint.tooltip_text = "Tutorial hint."
 	lbl_hint.name = "TutorialHint"
+	# Move tutorial hint to the bottom-right to avoid the build menu and placement text.
+	lbl_hint.anchor_left = 1.0
+	lbl_hint.anchor_right = 1.0
 	lbl_hint.anchor_top = 1.0
 	lbl_hint.anchor_bottom = 1.0
+	lbl_hint.offset_left = -720.0
+	lbl_hint.offset_right = -8.0
 	lbl_hint.offset_top = -64.0
 	lbl_hint.offset_bottom = -32.0
-	# Keep the hint clear of the build menu on the left.
-	lbl_hint.offset_left = 224.0
 	lbl_hint.custom_minimum_size = Vector2(700, 0)
+	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(lbl_hint)
 
 	# T-060: sound, trade and court status live in the dashboard, not the top bar.
@@ -817,13 +832,15 @@ func _ready() -> void:
 	goal_box.add_child(lbl_next_step)
 	lbl_next_action = lbl_next_step
 
-	# T-052: advisor quest panel.
+	# T-052: advisor quest panel (right side to avoid the build menu).
 	advisor_panel = PanelContainer.new()
 	advisor_panel.name = "AdvisorPanel"
-	advisor_panel.offset_left = 8.0
-	advisor_panel.offset_top = 330.0
-	advisor_panel.offset_right = 320.0
-	advisor_panel.offset_bottom = 380.0
+	advisor_panel.anchor_left = 1.0
+	advisor_panel.anchor_right = 1.0
+	advisor_panel.offset_left = -328.0
+	advisor_panel.offset_top = 40.0
+	advisor_panel.offset_right = -8.0
+	advisor_panel.offset_bottom = 120.0
 	advisor_panel.visible = true
 	add_child(advisor_panel)
 	var adv_box := VBoxContainer.new()
@@ -863,6 +880,13 @@ func _apply_font_scale() -> void:
 	var t := Theme.new()
 	t.default_font_size = int(16 * FONT_SCALES[font_scale_index])
 	self.theme = t
+
+func _toggle_build_menu() -> void:
+	if build_menu == null:
+		return
+	build_menu.visible = not build_menu.visible
+	if btn_toggle_build != null:
+		btn_toggle_build.text = "Show Build Menu" if not build_menu.visible else "Hide Build Menu"
 
 func get_help_text() -> String:
 	return "\n".join(HELP_LINES)
@@ -1574,6 +1598,9 @@ func _process(_delta: float) -> void:
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
 		lbl_hover.visible = hover_text != "" and not budget_open and not help_open and not tech_open and not save_open and not trade_open and not event_log_open and not micro75
+		if lbl_hover.visible and _main != null:
+			var mp: Vector2 = _main.get_viewport().get_mouse_position()
+			lbl_hover.position = mp + Vector2(16.0, 16.0)
 	# T-077: placement hologram follows the cursor in build mode.
 	if _grid != null and _main != null and not micro75:
 		var bm: String = str(_main.build_mode)
@@ -1589,6 +1616,9 @@ func _process(_delta: float) -> void:
 				if reason != "":
 					_set_text(lbl_build_reason, reason)
 					lbl_build_reason.visible = true
+					if _main != null:
+						var mp2: Vector2 = _main.get_viewport().get_mouse_position()
+						lbl_build_reason.position = mp2 + Vector2(16.0, 16.0)
 				else:
 					lbl_build_reason.visible = false
 		else:
