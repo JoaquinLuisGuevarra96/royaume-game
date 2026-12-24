@@ -60,6 +60,11 @@ func save_game(slot: int = -1) -> bool:
 		"caravan_arrival_timer": main.caravan_arrival_timer,
 		"market_day_active": main.market_day_active,
 		"last_market_day": main.last_market_day,
+		"day_log": main.day_log.duplicate(true),
+		"day_events": main.day_events.duplicate(),
+		"day_log_day": main._day_log_day,
+		"day_log_income_mark": main._day_log_income_mark,
+		"day_log_expense_mark": main._day_log_expense_mark,
 		"tutorial_step": main.tutorial_step,
 		"tutorial_skipped": main.tutorial_skipped,
 		"weather": main.weather,
@@ -243,6 +248,27 @@ func load_game(slot: int = -1) -> bool:
 	if main.current_research != "" and not main.TECHS.has(main.current_research):
 		main.current_research = ""
 	main.research_hours_left = float(parsed.get("research_hours_left", 0.0))
+	# T-068: restore the daily event log. Old saves load an empty log.
+	main.day_log = []
+	if parsed.has("day_log") and parsed["day_log"] is Array:
+		for e in parsed["day_log"]:
+			if not (e is Dictionary):
+				continue
+			var evs: Array = []
+			if e.get("events") is Array:
+				for x in e["events"]:
+					evs.append(str(x))
+			main.day_log.append({"day": int(e.get("day", 0)), "income": int(e.get("income", 0)), "expenses": int(e.get("expenses", 0)), "net": int(e.get("net", 0)), "events": evs})
+	main.day_events = []
+	if parsed.has("day_events") and parsed["day_events"] is Array:
+		for x in parsed["day_events"]:
+			main.day_events.append(str(x))
+	if ts != null:
+		main._day_log_day = int(ts.day)
+	else:
+		main._day_log_day = int(parsed.get("day_log_day", 1))
+	main._day_log_income_mark = int(parsed.get("day_log_income_mark", main.total_income))
+	main._day_log_expense_mark = int(parsed.get("day_log_expense_mark", main.total_expenses))
 	main.current_slot = clampi(int(parsed.get("slot", slot)), 0, main.SAVE_SLOT_COUNT - 1)
 	if main.micro_view_active:
 		main.exit_micro_view()

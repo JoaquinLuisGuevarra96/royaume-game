@@ -99,6 +99,21 @@ var lbl_micro_stock: Label
 var lbl_micro_income: Label
 var lbl_micro_visitors: Label
 var lbl_micro_note: Label
+# T-086: trade panel for market buy/sell and caravan import/export.
+var trade_panel: PanelContainer
+var trade_open: bool = false
+var lbl_trade_market: Label
+var lbl_trade_caravan: Label
+var lbl_trade_status: Label
+# T-068: daily event log panel.
+var event_log_panel: PanelContainer
+var event_log_open: bool = false
+var event_log_box: VBoxContainer
+var _day_log_sig: String = ""
+# T-067: demolish buildings from the building info panel with a confirm click.
+var btn_demolish: Button
+var btn_demolish_cancel: Button
+var _pending_demolish_cell: Vector2i = Vector2i(-1, -1)
 
 const HELP_LINES := [
 	"Help (F10 to close)",
@@ -111,9 +126,12 @@ const HELP_LINES := [
 	"Build: I inn, V tavern, M market, H housing, G farm, L counting house, J courthouse",
 	"More keys: Town Hall and Brewery are in the Buildings menu",
 	"Actions: O restock inn, S sell produce, U curfew, B budget, T tech, K sound",
+	"Trade: F6 opens buy, sell, import and export",
 	"Cancel build: Esc",
 	"View inside inn: point at the inn, Enter (Esc returns to town)",
+	"Demolish: hover a building and click Demolish twice to confirm",
 	"Save or load: F5",
+	"Daily log: F9",
 	"Help: F10",
 	"Dashboard: F2 (sound, trade and court status)",
 	"Developer tools: F1 debug, F2 dashboard, F3 god mode, F4 grant money in god mode",
@@ -378,6 +396,20 @@ func _ready() -> void:
 		toggle_help()
 	)
 	actions_box.add_child(btn_help)
+	# T-086: trade and market panel.
+	var btn_trade := Button.new()
+	btn_trade.text = "Trade (F6)"
+	btn_trade.pressed.connect(func():
+		toggle_trade_panel()
+	)
+	actions_box.add_child(btn_trade)
+	# T-068: daily event log panel.
+	var btn_event_log := Button.new()
+	btn_event_log.text = "Event Log (F9)"
+	btn_event_log.pressed.connect(func():
+		toggle_event_log()
+	)
+	actions_box.add_child(btn_event_log)
 	# T-046: skip the onboarding tutorial.
 	var btn_skip_tut := Button.new()
 	btn_skip_tut.text = "Skip Tutorial"
@@ -623,6 +655,88 @@ func _ready() -> void:
 	lbl_info_hint.name = "InfoHint"
 	lbl_info_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ctx_box.add_child(lbl_info_hint)
+	# T-067: demolish button; the first click arms it, the second click confirms.
+	var ctx_actions := HBoxContainer.new()
+	ctx_actions.name = "ContextActions"
+	ctx_box.add_child(ctx_actions)
+	btn_demolish = Button.new()
+	btn_demolish.name = "DemolishButton"
+	btn_demolish.text = "Demolish"
+	btn_demolish.pressed.connect(_on_demolish_pressed)
+	ctx_actions.add_child(btn_demolish)
+	btn_demolish_cancel = Button.new()
+	btn_demolish_cancel.name = "DemolishCancel"
+	btn_demolish_cancel.text = "Cancel"
+	btn_demolish_cancel.visible = false
+	btn_demolish_cancel.pressed.connect(_cancel_demolish)
+	ctx_actions.add_child(btn_demolish_cancel)
+
+	# T-086: trade panel for market and caravan trade.
+	trade_panel = PanelContainer.new()
+	trade_panel.name = "TradePanel"
+	trade_panel.offset_left = 224.0
+	trade_panel.offset_top = 40.0
+	trade_panel.offset_right = 700.0
+	trade_panel.offset_bottom = 380.0
+	trade_panel.visible = false
+	add_child(trade_panel)
+	var trade_box := VBoxContainer.new()
+	trade_panel.add_child(trade_box)
+	trade_box.add_child(_make_label("Trade (F6 to close)"))
+	lbl_trade_market = _make_label("Market stock: ale 0, food 0")
+	lbl_trade_market.name = "TradeMarketStock"
+	trade_box.add_child(lbl_trade_market)
+	var trade_market_row := HBoxContainer.new()
+	trade_box.add_child(trade_market_row)
+	for item in [["Buy Ale", "buy_ale"], ["Buy Food", "buy_food"], ["Sell Ale", "sell_ale"], ["Sell Food", "sell_food"]]:
+		var tb := Button.new()
+		tb.text = item[0]
+		tb.name = item[1]
+		var action: String = item[1]
+		tb.pressed.connect(func():
+			_do_trade(action, 1)
+		)
+		trade_market_row.add_child(tb)
+	lbl_trade_caravan = _make_label("Caravan: away")
+	lbl_trade_caravan.name = "TradeCaravan"
+	lbl_trade_caravan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_trade_caravan.custom_minimum_size = Vector2(440, 0)
+	trade_box.add_child(lbl_trade_caravan)
+	var trade_caravan_row := HBoxContainer.new()
+	trade_box.add_child(trade_caravan_row)
+	for item in [["Import Ale", "import_ale"], ["Import Food", "import_food"], ["Export Ale", "export_ale"], ["Export Food", "export_food"]]:
+		var cb := Button.new()
+		cb.text = item[0]
+		cb.name = item[1]
+		var action2: String = item[1]
+		cb.pressed.connect(func():
+			_do_trade(action2, 1)
+		)
+		trade_caravan_row.add_child(cb)
+	lbl_trade_status = _make_label("Choose a trade action.")
+	lbl_trade_status.name = "TradeStatus"
+	lbl_trade_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_trade_status.custom_minimum_size = Vector2(440, 0)
+	trade_box.add_child(lbl_trade_status)
+
+	# T-068: daily event log panel.
+	event_log_panel = PanelContainer.new()
+	event_log_panel.name = "EventLogPanel"
+	event_log_panel.offset_left = 224.0
+	event_log_panel.offset_top = 40.0
+	event_log_panel.offset_right = 760.0
+	event_log_panel.offset_bottom = 520.0
+	event_log_panel.visible = false
+	add_child(event_log_panel)
+	var log_scroll := ScrollContainer.new()
+	log_scroll.name = "EventLogScroll"
+	log_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	event_log_panel.add_child(log_scroll)
+	event_log_box = VBoxContainer.new()
+	event_log_box.name = "EventLogBox"
+	event_log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_scroll.add_child(event_log_box)
 
 	# T-082: goal and next-step panel.
 	goal_panel = PanelContainer.new()
@@ -667,13 +781,15 @@ func toggle_help() -> void:
 		lbl_help.text = get_help_text()
 	# T-079: opening one panel closes the others that share its space.
 	if help_open:
-		for other in [save_panel, tech_panel, budget_panel, dashboard_panel]:
+		for other in [save_panel, tech_panel, budget_panel, dashboard_panel, trade_panel, event_log_panel]:
 			if other != null:
 				other.visible = false
 		save_open = false
 		tech_open = false
 		budget_open = false
 		dashboard_open = false
+		trade_open = false
+		event_log_open = false
 
 func toggle_save_panel() -> void:
 	save_open = not save_open
@@ -681,13 +797,15 @@ func toggle_save_panel() -> void:
 		save_panel.visible = save_open
 	if save_open:
 		# T-079: close the other panels that share the space.
-		for other in [help_panel, tech_panel, budget_panel, dashboard_panel]:
+		for other in [help_panel, tech_panel, budget_panel, dashboard_panel, trade_panel, event_log_panel]:
 			if other != null:
 				other.visible = false
 		help_open = false
 		tech_open = false
 		budget_open = false
 		dashboard_open = false
+		trade_open = false
+		event_log_open = false
 		_refresh_save_panel()
 
 func _refresh_save_panel() -> void:
@@ -785,13 +903,15 @@ func toggle_budget() -> void:
 		budget_panel.visible = budget_open
 	if budget_open:
 		# T-079: close the other panels that share the space.
-		for other in [help_panel, save_panel, tech_panel, dashboard_panel]:
+		for other in [help_panel, save_panel, tech_panel, dashboard_panel, trade_panel, event_log_panel]:
 			if other != null:
 				other.visible = false
 		help_open = false
 		save_open = false
 		tech_open = false
 		dashboard_open = false
+		trade_open = false
+		event_log_open = false
 
 func toggle_tech() -> void:
 	tech_open = not tech_open
@@ -799,13 +919,15 @@ func toggle_tech() -> void:
 		tech_panel.visible = tech_open
 	if tech_open:
 		# T-079: close the other panels that share the space.
-		for other in [help_panel, save_panel, budget_panel, dashboard_panel]:
+		for other in [help_panel, save_panel, budget_panel, dashboard_panel, trade_panel, event_log_panel]:
 			if other != null:
 				other.visible = false
 		help_open = false
 		save_open = false
 		budget_open = false
 		dashboard_open = false
+		trade_open = false
+		event_log_open = false
 
 func toggle_debug() -> void:
 	if _main != null and _main.has_method("toggle_debug"):
@@ -819,13 +941,188 @@ func toggle_dashboard() -> void:
 		dashboard_panel.visible = dashboard_open
 	if dashboard_open:
 		# T-079: close the other panels that share the space.
-		for other in [help_panel, save_panel, tech_panel, budget_panel]:
+		for other in [help_panel, save_panel, tech_panel, budget_panel, trade_panel, event_log_panel]:
 			if other != null:
 				other.visible = false
 		help_open = false
 		save_open = false
 		tech_open = false
 		budget_open = false
+		trade_open = false
+		event_log_open = false
+
+# T-086: trade panel toggles and actions.
+func toggle_trade_panel() -> void:
+	trade_open = not trade_open
+	if trade_panel != null:
+		trade_panel.visible = trade_open
+	if trade_open:
+		for other in [help_panel, save_panel, tech_panel, budget_panel, dashboard_panel, event_log_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		tech_open = false
+		budget_open = false
+		dashboard_open = false
+		event_log_open = false
+		_update_trade_panel()
+
+func _trade_label(action_name: String) -> String:
+	match action_name:
+		"buy_ale": return "Buy ale"
+		"buy_food": return "Buy food"
+		"sell_ale": return "Sell ale"
+		"sell_food": return "Sell food"
+		"import_ale": return "Import ale"
+		"import_food": return "Import food"
+		"export_ale": return "Export ale"
+		"export_food": return "Export food"
+	return action_name.capitalize()
+
+func _trade_block_reason(action_name: String) -> String:
+	if _main == null:
+		return "no town"
+	match action_name:
+		"buy_ale":
+			if _main.money < int(_main.MARKET_BUY_PRICE_ALE):
+				return "not enough coins"
+			if int(_main.market_ale_stock) < 1:
+				return "no market ale stock"
+		"buy_food":
+			if _main.money < int(_main.MARKET_BUY_PRICE_FOOD):
+				return "not enough coins"
+			if int(_main.market_food_stock) < 1:
+				return "no market food stock"
+		"sell_ale":
+			if _main.economy.get_good_stock("ale") < 1:
+				return "no town ale stock"
+		"sell_food":
+			if _main.economy.get_good_stock("food") < 1:
+				return "no town food stock"
+		"import_ale":
+			if not _main.is_caravan_present():
+				return "no caravan here"
+			if _main.money < _main.get_outside_buy_price_ale():
+				return "not enough coins"
+		"import_food":
+			if not _main.is_caravan_present():
+				return "no caravan here"
+			if _main.money < _main.get_outside_buy_price_food():
+				return "not enough coins"
+		"export_ale":
+			if not _main.is_caravan_present():
+				return "no caravan here"
+			if int(_main.market_ale_stock) < 1:
+				return "no market ale stock"
+		"export_food":
+			if not _main.is_caravan_present():
+				return "no caravan here"
+			if int(_main.market_food_stock) < 1:
+				return "no market food stock"
+	return "requirements not met"
+
+func _do_trade(action_name: String, amount: int = 1) -> bool:
+	if _main == null:
+		return false
+	var ok: bool = false
+	match action_name:
+		"buy_ale": ok = _main.buy_ale(amount)
+		"buy_food": ok = _main.buy_food(amount)
+		"sell_ale": ok = _main.sell_ale(amount)
+		"sell_food": ok = _main.sell_food(amount)
+		"import_ale": ok = _main.import_ale(amount)
+		"import_food": ok = _main.import_food(amount)
+		"export_ale": ok = _main.export_ale(amount)
+		"export_food": ok = _main.export_food(amount)
+	if lbl_trade_status != null:
+		if ok:
+			lbl_trade_status.text = "Done: %s x%d" % [_trade_label(action_name), amount]
+		else:
+			lbl_trade_status.text = "Cannot %s: %s" % [_trade_label(action_name).to_lower(), _trade_block_reason(action_name)]
+	_update_trade_panel()
+	return ok
+
+func _update_trade_panel() -> void:
+	if _main == null or lbl_trade_market == null:
+		return
+	var ma: int = int(_main.market_ale_stock)
+	var mf: int = int(_main.market_food_stock)
+	var ta: int = int(_main.economy.get_good_stock("ale"))
+	var tf: int = int(_main.economy.get_good_stock("food"))
+	_set_text(lbl_trade_market, "Market stock: ale %d, food %d | Town stock: ale %d, food %d" % [ma, mf, ta, tf])
+	var prices: String = "Market prices: buy ale %d, food %d; sell ale %d, food %d" % [int(_main.MARKET_BUY_PRICE_ALE), int(_main.MARKET_BUY_PRICE_FOOD), int(_main.MARKET_SELL_PRICE_ALE), int(_main.MARKET_SELL_PRICE_FOOD)]
+	if _main.is_caravan_present():
+		_set_text(lbl_trade_caravan, "Caravan here. Import ale %d, food %d; export ale %d, food %d. %s" % [int(_main.get_outside_buy_price_ale()), int(_main.get_outside_buy_price_food()), int(_main.get_outside_sell_price_ale()), int(_main.get_outside_sell_price_food()), prices])
+	else:
+		_set_text(lbl_trade_caravan, "Caravan away (import and export wait for it). %s" % prices)
+
+# T-068: daily event log panel.
+func toggle_event_log() -> void:
+	event_log_open = not event_log_open
+	if event_log_panel != null:
+		event_log_panel.visible = event_log_open
+	if event_log_open:
+		for other in [help_panel, save_panel, tech_panel, budget_panel, dashboard_panel, trade_panel]:
+			if other != null:
+				other.visible = false
+		help_open = false
+		save_open = false
+		tech_open = false
+		budget_open = false
+		dashboard_open = false
+		trade_open = false
+		_day_log_sig = ""
+		_refresh_event_log()
+
+func _refresh_event_log() -> void:
+	if event_log_box == null or _main == null or not _main.has_method("get_day_log"):
+		return
+	var log: Array = _main.get_day_log()
+	var parts: Array = ["Event log (F9 to close)"]
+	for i in range(log.size() - 1, -1, -1):
+		var e: Dictionary = log[i]
+		var line: String = "Day %d: income +%d, expenses -%d, net %+d" % [int(e.get("day", 0)), int(e.get("income", 0)), int(e.get("expenses", 0)), int(e.get("net", 0))]
+		var evs: Array = e.get("events", [])
+		if evs.size() > 0:
+			line += " | " + ", ".join(evs)
+		parts.append(line)
+	if _main.has_method("get_current_day_summary"):
+		var summary: Dictionary = _main.get_current_day_summary()
+		var today: String = "Today (Day %d so far): income +%d, expenses -%d, net %+d" % [int(summary.get("day", 1)), int(summary.get("income", 0)), int(summary.get("expenses", 0)), int(summary.get("net", 0))]
+		var today_evs: Array = summary.get("events", [])
+		if today_evs.size() > 0:
+			today += " | " + ", ".join(today_evs)
+		parts.append(today)
+	var sig: String = "\n".join(parts)
+	if sig == _day_log_sig:
+		return
+	_day_log_sig = sig
+	for c in event_log_box.get_children():
+		c.queue_free()
+	for line in parts:
+		var lbl := _make_label(str(line))
+		lbl.name = "EventLogLine"
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.custom_minimum_size = Vector2(520, 0)
+		event_log_box.add_child(lbl)
+
+# T-067: demolish button handlers.
+func _on_demolish_pressed() -> void:
+	if _main == null or _grid == null:
+		return
+	var cell: Vector2i = _last_ctx_cell
+	if not _grid.buildings.has(cell):
+		return
+	if _pending_demolish_cell != cell:
+		_pending_demolish_cell = cell
+		return
+	if _main.has_method("demolish_building"):
+		_main.demolish_building(cell)
+	_cancel_demolish()
+
+func _cancel_demolish() -> void:
+	_pending_demolish_cell = Vector2i(-1, -1)
 
 func toggle_god() -> void:
 	if _main != null and _main.has_method("toggle_god"):
@@ -869,6 +1166,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_god()
 		elif event.keycode == KEY_F5:
 			toggle_save_panel()
+		elif event.keycode == KEY_F6:
+			toggle_trade_panel()
+		elif event.keycode == KEY_F9:
+			toggle_event_log()
 		elif event.keycode == KEY_F10:
 			toggle_help()
 		elif event.keycode == KEY_A:
@@ -1035,6 +1336,15 @@ func _process(_delta: float) -> void:
 	for macro_item75 in [build_menu, lbl_alerts, lbl_stock, lbl_goal, lbl_hint, lbl_build, context_panel, lbl_build_reason, lbl_info_hint, goal_panel]:
 		if macro_item75 != null and macro_item75.visible == micro75:
 			macro_item75.visible = not micro75
+	if micro75:
+		# T-086/T-068: trade and event log belong to the macro view.
+		trade_open = false
+		event_log_open = false
+		if trade_panel != null and trade_panel.visible:
+			trade_panel.visible = false
+		if event_log_panel != null and event_log_panel.visible:
+			event_log_panel.visible = false
+		_cancel_demolish()
 	if micro75 and micro_panel != null:
 		_update_micro_panel()
 	if lbl_micro_note != null:
@@ -1057,6 +1367,11 @@ func _process(_delta: float) -> void:
 	# T-048: keep the save slot previews current while the panel is open.
 	if save_panel != null and save_open:
 		_refresh_save_panel()
+	# T-086/T-068: keep trade and event log panels current while open.
+	if not micro75 and trade_open and trade_panel != null:
+		_update_trade_panel()
+	if not micro75 and event_log_open and event_log_panel != null:
+		_refresh_event_log()
 	# T-060: hover info for the building under the mouse.
 	# T-064: hide hover while the budget panel is open to avoid overlap.
 	if lbl_hover != null and _grid != null and _main != null:
@@ -1074,7 +1389,7 @@ func _process(_delta: float) -> void:
 			if is_instance_valid(m) and m.has_meta("reason"):
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))
 		_set_text(lbl_hover, hover_text)
-		lbl_hover.visible = hover_text != "" and not budget_open and not help_open and not tech_open and not save_open and not micro75
+		lbl_hover.visible = hover_text != "" and not budget_open and not help_open and not tech_open and not save_open and not trade_open and not event_log_open and not micro75
 	# T-077: placement hologram follows the cursor in build mode.
 	if _grid != null and _main != null and not micro75:
 		var bm: String = str(_main.build_mode)
@@ -1101,10 +1416,15 @@ func _process(_delta: float) -> void:
 	if context_panel != null and _grid != null and _main != null and (micro75 or str(_main.build_mode) != ""):
 		if context_panel.visible:
 			context_panel.visible = false
+		_cancel_demolish()
 	if context_panel != null and _grid != null and _main != null and not micro75 and str(_main.build_mode) == "":
 		var mouse_pos: Vector2 = _main.get_viewport().get_mouse_position()
+		# T-067: keep the panel open while the mouse is over it, so its buttons are clickable.
+		var over_ctx: bool = context_panel.visible and context_panel.get_global_rect().has_point(mouse_pos)
 		var ctx_cell: Vector2i
-		if mouse_pos != _last_mouse_pos:
+		if over_ctx:
+			ctx_cell = _last_ctx_cell
+		elif mouse_pos != _last_mouse_pos:
 			_last_mouse_pos = mouse_pos
 			ctx_cell = _grid.screen_to_cell(mouse_pos)
 			_last_ctx_cell = ctx_cell
@@ -1122,9 +1442,27 @@ func _process(_delta: float) -> void:
 			if lbl_info_hint != null:
 				var btype2: String = str(_grid.buildings[ctx_cell])
 				lbl_info_hint.visible = (btype2 == "inn")
+			# T-067: demolish button state (first click arms, second confirms).
+			if _pending_demolish_cell != Vector2i(-1, -1) and _pending_demolish_cell != ctx_cell:
+				_cancel_demolish()
+			if btn_demolish != null:
+				var refund: int = int(_main.get_demolish_refund(ctx_cell)) if _main.has_method("get_demolish_refund") else 0
+				if _pending_demolish_cell == ctx_cell:
+					var armed: String = "Confirm demolish (+%d)" % refund
+					if btn_demolish.text != armed:
+						btn_demolish.text = armed
+					if btn_demolish_cancel != null and not btn_demolish_cancel.visible:
+						btn_demolish_cancel.visible = true
+				else:
+					var idle: String = "Demolish (+%d coins)" % refund
+					if btn_demolish.text != idle:
+						btn_demolish.text = idle
+					if btn_demolish_cancel != null and btn_demolish_cancel.visible:
+						btn_demolish_cancel.visible = false
 		else:
 			if context_panel.visible:
 				context_panel.visible = false
+			_cancel_demolish()
 	# Tutorial hint: guided objectives (Phase 12, T-028).
 	if lbl_hint != null and _main != null and _main.has_method("get_tutorial_text"):
 		_set_text(lbl_hint, _main.get_tutorial_text())

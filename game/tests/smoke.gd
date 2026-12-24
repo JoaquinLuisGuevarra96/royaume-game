@@ -3467,6 +3467,255 @@ func _init():
 	if t080_ok:
 		print("T-080 AC-1 PASS")
 
+	# T-067: demolish buildings with a confirm step and a coin refund.
+	var t067_ok: bool = true
+	if instance == null or grid == null or not instance.has_method("demolish_building") or not instance.has_method("get_demolish_refund") or not instance.has_method("can_demolish"):
+		t067_ok = false
+		failures.append("T-067: required methods missing")
+	else:
+		var d67_cell := Vector2i(16, 7)
+		grid.remove_building(d67_cell)
+		instance.money = 500
+		instance.total_income = 0
+		if not instance.try_place_building(d67_cell, "inn"):
+			t067_ok = false
+			failures.append("T-067: could not place test inn")
+		else:
+			instance.add_building_stock(d67_cell, "ale", 5)
+			instance.inn_states[d67_cell] = {"level": 2, "rooms": 3, "occupied": 1}
+			instance.business_timers[d67_cell] = 9.0
+			if instance.get_demolish_refund(d67_cell) != 25:
+				t067_ok = false
+				failures.append("T-067: refund should be half the inn cost (25)")
+			if not instance.demolish_building(d67_cell):
+				t067_ok = false
+				failures.append("T-067: demolish_building failed")
+			if grid.buildings.has(d67_cell):
+				t067_ok = false
+				failures.append("T-067: building still on the grid after demolish")
+			if instance.money != 475:
+				t067_ok = false
+				failures.append("T-067: money after demolish wrong (%d)" % instance.money)
+			if instance.building_stock.has(d67_cell):
+				t067_ok = false
+				failures.append("T-067: per-building stock not cleaned")
+			if instance.inn_states.has(d67_cell):
+				t067_ok = false
+				failures.append("T-067: per-inn state not cleaned")
+			if instance.business_timers.has(d67_cell):
+				t067_ok = false
+				failures.append("T-067: business timer not cleaned")
+			if instance.demolish_building(d67_cell):
+				t067_ok = false
+				failures.append("T-067: demolish empty cell should fail")
+			if not instance.try_place_building(d67_cell, "housing"):
+				t067_ok = false
+				failures.append("T-067: tile not free after demolish")
+			grid.remove_building(d67_cell)
+		# UI: context panel has the demolish button and cancel button.
+		if ui == null or ui.get("btn_demolish") == null or ui.get("btn_demolish_cancel") == null:
+			t067_ok = false
+			failures.append("T-067: demolish UI buttons missing")
+		elif ui.has_method("_on_demolish_pressed"):
+			# First click only arms the confirm; second click demolishes.
+			var d67b := Vector2i(16, 7)
+			grid.remove_building(d67b)
+			instance.money = 500
+			if instance.try_place_building(d67b, "inn"):
+				ui._last_ctx_cell = d67b
+				ui._on_demolish_pressed()
+				if not grid.buildings.has(d67b):
+					t067_ok = false
+					failures.append("T-067: first demolish click should only arm the confirm")
+				ui._on_demolish_pressed()
+				if grid.buildings.has(d67b):
+					t067_ok = false
+					failures.append("T-067: second demolish click did not demolish")
+			else:
+				t067_ok = false
+				failures.append("T-067: could not place inn for UI confirm check")
+	if t067_ok:
+		print("T-067 AC-1 PASS")
+
+	# T-086: trade panel for market buy/sell and caravan import/export.
+	var t086_ok: bool = true
+	if ui == null or instance == null or grid == null:
+		t086_ok = false
+		failures.append("T-086: UI, instance or grid missing")
+	else:
+		if ui.get("trade_panel") == null or not ui.has_method("toggle_trade_panel") or not ui.has_method("_do_trade"):
+			t086_ok = false
+			failures.append("T-086: trade panel or toggle missing")
+		if str(ui.get_help_text()).find("Trade: F6") < 0:
+			t086_ok = false
+			failures.append("T-086: Help does not list the trade panel")
+		var t86_cell := Vector2i(17, 7)
+		grid.remove_building(t86_cell)
+		instance.building_stock.clear()
+		if not grid.place_building(t86_cell, "inn"):
+			t086_ok = false
+			failures.append("T-086: could not place stock building")
+		else:
+			instance.money = 1000
+			instance.total_income = 0
+			instance.total_expenses = 0
+			instance.market_ale_stock = 5
+			instance.market_food_stock = 5
+			# Toggle open and check the panel is visible and fills labels.
+			ui.toggle_trade_panel()
+			ui._process(0.0)
+			var tp86 = ui.get("trade_panel")
+			if tp86 == null or not tp86.visible:
+				t086_ok = false
+				failures.append("T-086: trade panel did not open")
+			if ui.get("lbl_trade_market") == null or str(ui.get("lbl_trade_market").text).find("Market stock") < 0:
+				t086_ok = false
+				failures.append("T-086: market stock label empty")
+			# Market buy and sell.
+			if not ui._do_trade("buy_ale", 1):
+				t086_ok = false
+				failures.append("T-086: buy_ale trade failed")
+			if instance.money != 996 or instance.market_ale_stock != 4 or instance.economy.get_good_stock("ale") != 1:
+				t086_ok = false
+				failures.append("T-086: buy_ale move wrong")
+			if not ui._do_trade("sell_ale", 1):
+				t086_ok = false
+				failures.append("T-086: sell_ale trade failed")
+			if instance.money != 998 or instance.market_ale_stock != 5 or instance.economy.get_good_stock("ale") != 0:
+				t086_ok = false
+				failures.append("T-086: sell_ale move wrong")
+			# Caravan import/export is refused without a caravan.
+			instance.caravan_present = false
+			if ui._do_trade("import_food", 1):
+				t086_ok = false
+				failures.append("T-086: import succeeded without a caravan")
+			if str(ui.get("lbl_trade_status").text).find("Cannot") < 0:
+				t086_ok = false
+				failures.append("T-086: no refusal feedback without a caravan")
+			# With a caravan, import and export move stock and money.
+			instance.caravan_present = true
+			instance.market_food_stock = 0
+			if not ui._do_trade("import_food", 1):
+				t086_ok = false
+				failures.append("T-086: import_food failed with a caravan")
+			if instance.money != 996 or instance.market_food_stock != 1:
+				t086_ok = false
+				failures.append("T-086: import_food move wrong")
+			if not ui._do_trade("export_food", 1):
+				t086_ok = false
+				failures.append("T-086: export_food failed")
+			if instance.money != 1001 or instance.market_food_stock != 0:
+				t086_ok = false
+				failures.append("T-086: export_food move wrong")
+			# F6 closes the panel.
+			var k86 := InputEventKey.new()
+			k86.keycode = KEY_F6
+			k86.pressed = true
+			ui._unhandled_input(k86)
+			if tp86 != null and tp86.visible:
+				t086_ok = false
+				failures.append("T-086: F6 did not close the trade panel")
+			instance.caravan_present = false
+			grid.remove_building(t86_cell)
+			instance.building_stock.clear()
+	if t086_ok:
+		print("T-086 AC-1 PASS")
+
+	# T-068: daily event log (one entry per finished day, saved, scrollable panel).
+	var t068_ok: bool = true
+	if instance == null or ui == null or grid == null:
+		t068_ok = false
+		failures.append("T-068: instance, UI or grid missing")
+	elif not instance.has_method("get_day_log") or not instance.has_method("record_event") or not instance.has_method("_finalize_day"):
+		t068_ok = false
+		failures.append("T-068: day log methods missing")
+	else:
+		var t68_cell := Vector2i(18, 7)
+		grid.remove_building(t68_cell)
+		instance.day_log.clear()
+		instance.day_events = []
+		ts.paused = true
+		ts.day = 1
+		instance._day_log_day = 1
+		instance._day_log_income_mark = 0
+		instance._day_log_expense_mark = 0
+		instance.total_income = 0
+		instance.total_expenses = 0
+		instance.money = 500
+		if not instance.try_place_building(t68_cell, "inn"):
+			t068_ok = false
+			failures.append("T-068: could not place test inn")
+		instance.total_income += 30
+		instance.money += 30
+		# Day 2: finish day 1.
+		ts.day = 2
+		instance._process(0.0)
+		if instance.day_log.size() != 1:
+			t068_ok = false
+			failures.append("T-068: expected 1 entry after day 1, got %d" % instance.day_log.size())
+		else:
+			var d1: Dictionary = instance.day_log[0]
+			if int(d1.get("day", 0)) != 1 or int(d1.get("income", -1)) != 30 or int(d1.get("expenses", -1)) != 50 or int(d1.get("net", 0)) != -20:
+				t068_ok = false
+				failures.append("T-068: day 1 totals wrong: %s" % str(d1))
+			var ev1: Array = d1.get("events", [])
+			if not ev1.has("Built Inn") or not ev1.has("Low ale"):
+				t068_ok = false
+				failures.append("T-068: day 1 events missing: %s" % str(ev1))
+		# Day 3: finish day 2.
+		instance.total_income += 100
+		instance.total_expenses += 25
+		ts.day = 3
+		instance._process(0.0)
+		if instance.day_log.size() != 2:
+			t068_ok = false
+			failures.append("T-068: expected 2 entries after day 2, got %d" % instance.day_log.size())
+		else:
+			var d2: Dictionary = instance.day_log[1]
+			if int(d2.get("day", 0)) != 2 or int(d2.get("income", -1)) != 100 or int(d2.get("expenses", -1)) != 25 or int(d2.get("net", 0)) != 75:
+				t068_ok = false
+				failures.append("T-068: day 2 totals wrong: %s" % str(d2))
+		# Save and load keep the daily log.
+		if not instance.save_game(2) or not instance.load_game(2):
+			t068_ok = false
+			failures.append("T-068: save/load failed")
+		else:
+			var loaded_log: Array = instance.get_day_log()
+			if loaded_log.size() != 2 or int(loaded_log[0].get("day", 0)) != 1 or int(loaded_log[1].get("day", 0)) != 2:
+				t068_ok = false
+				failures.append("T-068: daily log not restored by load")
+		if FileAccess.file_exists("user://save_2.json"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save_2.json"))
+		# UI: panel opens and shows day lines.
+		if ui.get("event_log_panel") == null or not ui.has_method("toggle_event_log"):
+			t068_ok = false
+			failures.append("T-068: event log panel missing")
+		else:
+			ui.toggle_event_log()
+			ui._process(0.0)
+			var ep68 = ui.get("event_log_panel")
+			if ep68 == null or not ep68.visible:
+				t068_ok = false
+				failures.append("T-068: event log panel did not open")
+			var box68 = ui.get("event_log_box")
+			var found_d1: bool = false
+			var found_d2: bool = false
+			if box68 != null:
+				for cl in box68.get_children():
+					if cl is Label:
+						if str(cl.text).find("Day 1:") >= 0:
+							found_d1 = true
+						if str(cl.text).find("Day 2:") >= 0:
+							found_d2 = true
+			if not found_d1 or not found_d2:
+				t068_ok = false
+				failures.append("T-068: daily log panel does not list days 1 and 2")
+			ui.toggle_event_log()
+		grid.remove_building(t68_cell)
+		ts.paused = false
+	if t068_ok:
+		print("T-068 AC-1 PASS")
+
 	for m in t057_markers:
 		print(m)
 	for m in t058_markers:
