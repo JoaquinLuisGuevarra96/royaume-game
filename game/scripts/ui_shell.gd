@@ -978,6 +978,11 @@ func get_build_prompt_text() -> String:
 	var nm: String = str(BUILD_NAMES.get(bm, bm.capitalize()))
 	return "Placing %s - click a tile, Esc to cancel" % nm
 
+func get_person_hover_info(cell: Vector2i) -> String:
+	if _main == null or not _main.has_method("get_person_info_for_cell"):
+		return ""
+	return str(_main.get_person_info_for_cell(cell))
+
 func get_hover_info(cell: Vector2i) -> String:
 	if _grid == null or _main == null:
 		return ""
@@ -1595,8 +1600,10 @@ func _process(_delta: float) -> void:
 			_last_hover_mouse_pos = _mouse_pos_h
 			hover_cell = _grid.screen_to_cell(_mouse_pos_h)
 			_last_hover_cell = hover_cell
-		var hover_text: String = get_hover_info(hover_cell)
-		if _warning_markers.has(hover_cell):
+		# T-053: a person on the hovered cell shows their card, not the building.
+		var person_text: String = get_person_hover_info(hover_cell)
+		var hover_text: String = person_text if person_text != "" else get_hover_info(hover_cell)
+		if person_text == "" and _warning_markers.has(hover_cell):
 			var m: Label = _warning_markers[hover_cell]
 			if is_instance_valid(m) and m.has_meta("reason"):
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))

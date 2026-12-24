@@ -228,7 +228,7 @@ func load_game(slot: int = -1) -> bool:
 	if parsed.has("resident_entities") and parsed["resident_entities"] is Array:
 		for e in parsed["resident_entities"]:
 			if e is Dictionary:
-				main.spawn_resident_entity(Vector2(float(e.get("x", 0)), float(e.get("z", e.get("y", 0)))), 2)
+				main.spawn_resident_entity(Vector2(float(e.get("x", 0)), float(e.get("z", e.get("y", 0)))), 2, int(e.get("id", -1)))
 	main.values.value_military = float(parsed.get("value_military", 0.0))
 	main.values.value_wealth = float(parsed.get("value_wealth", 0.0))
 	main.values.value_science = float(parsed.get("value_science", 0.0))

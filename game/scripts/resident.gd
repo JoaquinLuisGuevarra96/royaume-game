@@ -19,6 +19,8 @@ const DIRECTIONS_8 := [
 
 var direction := Vector3.RIGHT
 var unit_direction := Vector3.RIGHT
+# T-053: link the moving person to their resident record (name, origin, home, job).
+var resident_id := -1
 var time_sys: Node = null
 var grid: Node = null
 var tex: Texture2D = null
