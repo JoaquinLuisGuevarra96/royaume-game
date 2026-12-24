@@ -3397,6 +3397,44 @@ func _init():
 	if t083_ok:
 		print("T-083 AC-1 PASS")
 
+	# Warning marker throttle: with no warnings, recompute must not run every frame.
+	var warning_throttle_ok: bool = true
+	var warning_throttle_error: String = ""
+	if ui == null or grid == null or instance == null:
+		warning_throttle_ok = false
+		warning_throttle_error = "Warning throttle: UI, grid or instance missing"
+	elif not ui.has_method("_update_warning_markers"):
+		warning_throttle_ok = false
+		warning_throttle_error = "Warning throttle: _update_warning_markers missing"
+	else:
+		var saved_buildings_throttle: Array = grid.get_buildings_array()
+		grid.load_buildings_from_array([])
+		ui._warning_targets.clear()
+		ui._warning_recompute_timer = 0.0
+		ui._last_warning_building_count = -1
+		ui._update_warning_markers(0.0)
+		for _i in range(5):
+			ui._update_warning_markers(1.0 / 60.0)
+		if not ui._warning_targets.is_empty():
+			warning_throttle_ok = false
+			warning_throttle_error = "Warning throttle: expected no warnings in an empty town"
+		if float(ui._warning_recompute_timer) <= 0.05:
+			warning_throttle_ok = false
+			warning_throttle_error = "Warning throttle: markers recomputed every frame with no warnings"
+		if not ui._warning_markers.is_empty():
+			warning_throttle_ok = false
+			warning_throttle_error = "Warning throttle: marker left behind in an empty town"
+		grid.load_buildings_from_array(saved_buildings_throttle)
+		ui._warning_targets.clear()
+		ui._warning_recompute_timer = 0.0
+		ui._last_warning_building_count = -1
+		ui._update_warning_markers(0.0)
+	if warning_throttle_ok:
+		print("WARNING THROTTLE PASS")
+	else:
+		_fail(warning_throttle_error)
+		return
+
 	# T-084: passerbys reset on load; residents persist.
 	var t084_ok: bool = true
 	if instance == null or not instance.has_method("clear_passerbys") or not instance.has_method("save_game") or not instance.has_method("load_game") or not instance.has_method("get_passerby_count"):
