@@ -142,6 +142,18 @@ const HELP_LINES := [
 	"Developer tools: F1 debug, F2 dashboard, F3 god mode, F4 grant money in god mode",
 ]
 
+const BUILD_TOOLTIPS := {
+	"inn": "Houses visitors and earns coins. Upgrade rooms and appeal.",
+	"tavern": "Sells ale to visitors.",
+	"market": "Buys and sells goods; trade hub.",
+	"housing": "Homes for residents.",
+	"farm": "Grows grain.",
+	"counting_house": "Collects taxes.",
+	"courthouse": "Lowers crime.",
+	"town_hall": "Town center; required for new residents.",
+	"brewery": "Turns grain into ale.",
+}
+
 const BUILD_NAMES := {
 	"inn": "Inn",
 	"tavern": "Tavern",
@@ -164,6 +176,7 @@ func _ready() -> void:
 	add_child(top_bar)
 
 	lbl_money = _make_label("Money: 0")
+	lbl_money.tooltip_text = "Coins you have. Earned from visitors, taxes and sales."
 	lbl_goal = _make_label("Goal: 10 pop, 500 coins")
 	lbl_goal.anchor_left = 0.5
 	lbl_goal.anchor_right = 0.5
@@ -173,9 +186,13 @@ func _ready() -> void:
 	lbl_goal.offset_right = 140.0
 	lbl_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_pop = _make_label("Population: 0")
+	lbl_pop.tooltip_text = "Number of residents living in the town."
 	lbl_happy = _make_label("Happiness: 0")
+	lbl_happy.tooltip_text = "Average happiness (0 to 100). Higher means more visitors."
 	lbl_date = _make_label("Day 1, 08:00")
+	lbl_date.tooltip_text = "Current in-game day and time."
 	lbl_speed = _make_label("Speed: 1x")
+	lbl_speed.tooltip_text = "Game speed. Change with 1, 2, 4 or the Speed buttons."
 	for l in [lbl_money, lbl_date, lbl_speed, lbl_pop, lbl_happy]:
 		top_bar.add_child(l)
 	add_child(lbl_goal)
@@ -183,6 +200,7 @@ func _ready() -> void:
 	# T-047: stock display for each good (below the top bar).
 	# T-079: keep it clear of the centered goal label.
 	lbl_stock = _make_label("Stock: ale 0, food 0, grain 0")
+	lbl_stock.tooltip_text = "Town stock of goods: ale, food, grain."
 	lbl_stock.anchor_left = 0.5
 	lbl_stock.anchor_right = 0.5
 	lbl_stock.offset_top = 32.0
@@ -283,6 +301,7 @@ func _ready() -> void:
 		var btn := Button.new()
 		btn.text = "%s - %d" % [item[0], item[2]]
 		var btype: String = item[1]
+		btn.tooltip_text = str(BUILD_TOOLTIPS.get(btype, ""))
 		btn.pressed.connect(func():
 			if _main != null:
 				_main.build_mode = btype
