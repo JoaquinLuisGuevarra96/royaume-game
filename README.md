@@ -55,9 +55,9 @@ You are the town leader. You found the town from scratch on empty land next to a
 
 - Mouse: place buildings, pan with right or middle drag, zoom with the wheel.
 - WASD or arrow keys: move the map. + or -: zoom. Q or E: turn the view 45 degrees.
-- P or Space: pause. 1, 2, 4: game speed.
+- P or Space: pause. F7: auto-pause on a new alert. 1, 2, 4: game speed.
 - Build: I inn, V tavern, M market, H housing, G farm, L counting house, J courthouse. Town Hall and Brewery are in the Buildings menu.
-- O: restock inns. S: sell produce. U: curfew. Esc: cancel build or leave the inn view.
+- O: restock inns. C: sell produce. U: curfew. Esc: cancel build or leave the inn view.
 - Enter: view inside the hovered inn. F5: save and load. F6: trade. F9: daily log. F10: help.
 - B: budget view. T: tech tree. K: toggle sound.
 - F1: debug overlay. F2: dashboard. F3: god mode. F4: grant money (god mode).

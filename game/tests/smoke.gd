@@ -4764,6 +4764,69 @@ func _init():
 			grid.load_buildings_from_array(t53c_buildings)
 	if t053c_ok:
 		print("T-053 AC-3 PASS")
+	# T-091: A and S stay camera keys; C sells produce and F7 toggles auto-pause.
+	var t091_ok: bool = true
+	if instance == null or ui == null:
+		t091_ok = false
+		failures.append("T-091: instance or UI missing")
+	elif not instance.has_method("sell_produce") or not instance.has_method("get_farm_stock_total"):
+		t091_ok = false
+		failures.append("T-091: sell helpers missing")
+	else:
+		if instance.has_method("is_micro_view") and instance.is_micro_view():
+			instance.exit_micro_view()
+		var t91_stock: Dictionary = instance.building_stock.duplicate(true)
+		var t91_money: int = instance.money
+		var t91_food: int = instance.market_food_stock
+		instance.building_stock.clear()
+		instance.add_building_stock(Vector2i(0, 0), "grain", 2)
+		instance.money = 100
+		instance.market_food_stock = 0
+		var t91_s := InputEventKey.new()
+		t91_s.keycode = KEY_S
+		t91_s.pressed = true
+		instance._unhandled_input(t91_s)
+		if instance.money != 100 or instance.get_farm_stock_total() != 2:
+			t091_ok = false
+			failures.append("T-091: KEY_S still sells produce")
+		var t91_c := InputEventKey.new()
+		t91_c.keycode = KEY_C
+		t91_c.pressed = true
+		instance._unhandled_input(t91_c)
+		if instance.money != 100 + instance.MARKET_SELL_PRICE_FOOD or instance.get_farm_stock_total() != 1:
+			t091_ok = false
+			failures.append("T-091: KEY_C did not sell produce")
+		var t91_auto: bool = bool(ui.auto_pause_enabled)
+		var t91_a := InputEventKey.new()
+		t91_a.keycode = KEY_A
+		t91_a.pressed = true
+		ui._unhandled_input(t91_a)
+		if bool(ui.auto_pause_enabled) != t91_auto:
+			t091_ok = false
+			failures.append("T-091: KEY_A still toggles auto-pause")
+		var t91_f7 := InputEventKey.new()
+		t91_f7.keycode = KEY_F7
+		t91_f7.pressed = true
+		ui._unhandled_input(t91_f7)
+		if bool(ui.auto_pause_enabled) == t91_auto:
+			t091_ok = false
+			failures.append("T-091: KEY_F7 did not toggle auto-pause")
+		ui._unhandled_input(t91_f7)
+		if bool(ui.auto_pause_enabled) != t91_auto:
+			t091_ok = false
+			failures.append("T-091: KEY_F7 did not restore auto-pause")
+		var t91_help: String = "\n".join(ui.HELP_LINES)
+		if t91_help.find("C sell produce") < 0 or t91_help.find("F7") < 0:
+			t091_ok = false
+			failures.append("T-091: Help does not list the new keys")
+		if t91_help.find("S sell produce") >= 0:
+			t091_ok = false
+			failures.append("T-091: Help still lists S for sell produce")
+		instance.building_stock = t91_stock.duplicate(true)
+		instance.money = t91_money
+		instance.market_food_stock = t91_food
+	if t091_ok:
+		print("T-091 AC-1 PASS")
 
 	for m in t057_markers:
 		print(m)

@@ -406,7 +406,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					toggle_curfew()
 				KEY_O:
 					restock_inn()
-				KEY_S:
+				KEY_C:
 					sell_produce(1)
 				KEY_ESCAPE:
 					# T-075: Escape returns to the town from the micro view;

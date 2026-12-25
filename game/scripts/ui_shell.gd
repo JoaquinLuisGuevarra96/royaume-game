@@ -141,10 +141,11 @@ const HELP_LINES := [
 	"Pan the view: right or middle mouse drag",
 	"Turn the view 45 degrees: Q or E",
 	"Pause: P or Space",
+	"Auto-pause on new alert: F7",
 	"Speed: 1, 2 or 4",
 	"Build: I inn, V tavern, M market, H housing, G farm, L counting house, J courthouse",
 	"More keys: Town Hall and Brewery are in the Buildings menu",
-	"Actions: O restock inn, S sell produce, U curfew, B budget, T tech, K sound",
+	"Actions: O restock inn, C sell produce, U curfew, B budget, T tech, K sound",
 	"Trade: F6 opens buy, sell, import and export",
 	"Cancel build: Esc",
 	"View inside inn: point at the inn, Enter (Esc returns to town)",
@@ -409,7 +410,7 @@ func _ready() -> void:
 	actions_box.add_child(lbl_inn_appeal)
 	actions_box.add_child(_make_label("-- Town --"))
 	var btn_sell := Button.new()
-	btn_sell.text = "Sell Produce (S)"
+	btn_sell.text = "Sell Produce (C)"
 	btn_sell.pressed.connect(func():
 		if _main != null and _main.has_method("sell_produce"):
 			_main.sell_produce(1)
@@ -430,10 +431,10 @@ func _ready() -> void:
 	)
 	actions_box.add_child(btn_pause)
 	btn_auto_pause = Button.new()
-	btn_auto_pause.text = "Auto-pause: on (A)"
+	btn_auto_pause.text = "Auto-pause: on (F7)"
 	btn_auto_pause.pressed.connect(func():
 		auto_pause_enabled = not auto_pause_enabled
-		btn_auto_pause.text = "Auto-pause: %s (A)" % ("on" if auto_pause_enabled else "off")
+		btn_auto_pause.text = "Auto-pause: %s (F7)" % ("on" if auto_pause_enabled else "off")
 		if not auto_pause_enabled and lbl_alerts != null:
 			lbl_alerts.modulate = Color.WHITE
 	)
@@ -1329,10 +1330,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_event_log()
 		elif event.keycode == KEY_F10:
 			toggle_help()
-		elif event.keycode == KEY_A:
+		elif event.keycode == KEY_F7:
 			auto_pause_enabled = not auto_pause_enabled
 			if btn_auto_pause != null:
-				btn_auto_pause.text = "Auto-pause: %s (A)" % ("on" if auto_pause_enabled else "off")
+				btn_auto_pause.text = "Auto-pause: %s (F7)" % ("on" if auto_pause_enabled else "off")
 			if not auto_pause_enabled and lbl_alerts != null:
 				lbl_alerts.modulate = Color.WHITE
 		elif event.keycode == KEY_F4:
