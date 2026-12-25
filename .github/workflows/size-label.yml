@@ -11,6 +11,6 @@ jobs:
   size-label:
     runs-on: ubuntu-latest
     steps:
-      - uses: pascalgn/size-label-action@v0.5.3
+      - uses: pascalgn/size-label-action@b55206bad4cfb6e7726b6b7d45a55bd8107ed506 # v0.5.3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
