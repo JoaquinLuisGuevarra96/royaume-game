@@ -29,26 +29,27 @@ You are the town leader. You found the town from scratch on empty land next to a
 ## Folders
 
 - `game/`: Godot 4.8 project. Open `game/project.godot` in the Godot editor.
-- `roles/`, `scripts/`, `AGENTS.md`, `PROJECT.md`: agent rules and session scripts.
+- `AGENTS.md`, `PROJECT.md`: agent rules for this repo. The shared role files and session scripts are authoritative in `royaume-hub` (`../royaume-hub/roles/`, `../royaume-hub/scripts/`).
 
 ## Getting Started
 
 1. Install Godot 4.8 (stable).
-2. Open `game/project.godot` in the Godot editor.
-3. Press Play, or run headless:
+2. Set the `GODOT` environment variable to your Godot 4.8 console binary (or `godot` if it is on PATH). For example: `export GODOT="C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe"`.
+3. Open `game/project.godot` in the Godot editor.
+4. Press Play, or run headless:
 
    ```
-   "C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game res://scenes/main.tscn
+   "$GODOT" --headless --path game res://scenes/main.tscn
    ```
 
 ## Verification
 
-- Smoke test: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/smoke.gd` (prints `SMOKE PASS`).
-- Performance benchmark: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/perf.gd` (small town 20 buildings / 40 passerbys below 5.0 ms, large town 100 buildings / 200 passerbys below 20.0 ms; prints `PERF PASS`).
+- Smoke test: `"$GODOT" --headless --path game --script res://tests/smoke.gd` (prints `SMOKE PASS`).
+- Performance benchmark: `"$GODOT" --headless --path game --script res://tests/perf.gd` (small town 20 buildings / 40 passerbys below 5.0 ms, large town 100 buildings / 200 passerbys below 20.0 ms; prints `PERF PASS`).
 
 ## Development
 
-- Run the game: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game res://scenes/main.tscn`.
+- Run the game: `"$GODOT" --headless --path game res://scenes/main.tscn`.
 - Requirements, systems, roadmap and manual tests: see `royaume-hub` under `docs/`.
 
 ## Controls
