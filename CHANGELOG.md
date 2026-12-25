@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.1](https://github.com/JoaquinLuisGuevarra96/royaume-game/compare/royaume-v0.4.0...royaume-v0.4.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* harden saves and free stale placed tiles (T-094) ([#67](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/67)) ([e90e68d](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/e90e68dc1613ee3265fb4e940e1be4eb8db62c1f))
+* move A/S action bindings off camera keys (T-091) ([#64](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/64)) ([24a8707](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/24a8707a6e3829699210085d92225bafdcaae26e))
+* resolve stock model and goods routing (T-093) ([#66](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/66)) ([eb35516](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/eb35516806afb0e610a11ac34a6166a6c161f16e))
+
 ## [0.4.0](https://github.com/JoaquinLuisGuevarra96/royaume-game/compare/royaume-v0.3.0...royaume-v0.4.0) (2026-12-25)
 
 
