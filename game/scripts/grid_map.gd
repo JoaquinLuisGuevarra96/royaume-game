@@ -259,14 +259,39 @@ func get_unreachable_businesses() -> Array:
 func get_placed() -> Dictionary:
 	return placed.duplicate()
 
+# T-094: skip entries with a wrong type or an out-of-bounds cell, and clamp
+# the color. T-092: free placed tile nodes that are not in the new save.
 func load_placed_from_array(arr: Array) -> void:
+	var old_cells: Array = placed.keys()
 	placed.clear()
 	_unreachable_dirty = true
 	for e in arr:
-		var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
-		placed[cell] = Color(float(e.get("r", 0.6)), float(e.get("g", 0.4)), float(e.get("b", 0.2)))
+		if not (e is Dictionary):
+			continue
+		var ex = e.get("x", -1)
+		var ey = e.get("y", -1)
+		if not (ex is int or ex is float) or not (ey is int or ey is float):
+			continue
+		var cell := Vector2i(int(ex), int(ey))
+		if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
+			continue
+		var er = e.get("r", 0.6)
+		var eg = e.get("g", 0.4)
+		var eb = e.get("b", 0.2)
+		var cr: float = clampf(float(er) if (er is int or er is float) else 0.6, 0.0, 1.0)
+		var cg: float = clampf(float(eg) if (eg is int or eg is float) else 0.4, 0.0, 1.0)
+		var cb: float = clampf(float(eb) if (eb is int or eb is float) else 0.2, 0.0, 1.0)
+		placed[cell] = Color(cr, cg, cb)
 		if not _placed_nodes.has(cell):
 			_place_flat_tile(cell, placed[cell], tex_road)
+	for old in old_cells:
+		if placed.has(old):
+			continue
+		if _placed_nodes.has(old):
+			var n = _placed_nodes[old]
+			if is_instance_valid(n):
+				n.queue_free()
+			_placed_nodes.erase(old)
 
 func get_buildings_array() -> Array:
 	var arr: Array = []
@@ -274,6 +299,10 @@ func get_buildings_array() -> Array:
 		arr.append({"x": cell.x, "y": cell.y, "type": str(buildings[cell])})
 	return arr
 
+const VALID_BUILDINGS := ["inn", "tavern", "market", "housing", "farm", "counting_house", "courthouse", "town_hall", "brewery"]
+
+# T-094: skip entries with a wrong type, an out-of-bounds cell, or an unknown
+# building type.
 func load_buildings_from_array(arr: Array) -> void:
 	buildings.clear()
 	_unreachable_dirty = true
@@ -284,8 +313,19 @@ func load_buildings_from_array(arr: Array) -> void:
 			n.queue_free()
 	_building_nodes.clear()
 	for e in arr:
-		var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
-		buildings[cell] = str(e.get("type", "inn"))
+		if not (e is Dictionary):
+			continue
+		var ex = e.get("x", -1)
+		var ey = e.get("y", -1)
+		if not (ex is int or ex is float) or not (ey is int or ey is float):
+			continue
+		var cell := Vector2i(int(ex), int(ey))
+		if cell.x < 0 or cell.y < 0 or cell.x >= GRID_W or cell.y >= GRID_H:
+			continue
+		var bt = e.get("type", "inn")
+		if not (bt is String) or not VALID_BUILDINGS.has(bt):
+			continue
+		buildings[cell] = bt
 		# create node
 		place_building_node(cell, buildings[cell])
 
