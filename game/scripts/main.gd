@@ -38,6 +38,11 @@ const PERSON_NAMES := [
 ]
 # T-053: how near the mouse ground point must be to count as a hover on a person.
 const PERSON_HOVER_RADIUS := 40.0
+# T-053: residents gain a new need the longer they live in town. The first needs
+# are the household wants (ale and food); the town adds the rest.
+const BASE_NEED_COUNT := 2
+const NEED_GROWTH_DAYS := 2
+const NEED_PROGRESSION := ["ale", "food", "company", "order"]
 # T-090: why the last restock button press did nothing.
 var last_restock_message: String = ""
 
@@ -1173,8 +1178,13 @@ func get_resident_capacity() -> int:
 func add_resident(origin: String = "passerby", age: String = "adult") -> int:
 	var rid: int = next_resident_id
 	next_resident_id += 1
-	residents.append({"id": rid, "name": get_person_name(rid - 1), "origin": origin, "age": age, "housing_cell": Vector2i(-1, -1), "employed_building": ""})
+	residents.append({"id": rid, "name": get_person_name(rid - 1), "origin": origin, "age": age, "housing_cell": Vector2i(-1, -1), "employed_building": "", "joined_day": _get_today()})
 	return rid
+
+# T-053: the in-game day today, or 1 when there is no time system.
+func _get_today() -> int:
+	var ts = _get_time()
+	return int(ts.day) if ts != null else 1
 
 # T-053: one shared name list for residents and visitors.
 func get_person_name(index: int) -> String:
@@ -1219,6 +1229,41 @@ func get_want_satisfaction() -> float:
 		if _house_wants_met(cell):
 			met += 1
 	return float(met) / float(houses.size())
+
+# T-053: the needs a resident has on a day, oldest first. A resident gains one
+# new need every NEED_GROWTH_DAYS days in town.
+func get_resident_needs_list(rid: int, day: int = -1) -> Array:
+	if day < 0:
+		day = _get_today()
+	var rec: Dictionary = get_resident_by_id(rid)
+	if rec.is_empty():
+		return []
+	var grown: int = (day - int(rec.get("joined_day", 1))) / NEED_GROWTH_DAYS
+	return NEED_PROGRESSION.slice(0, clampi(BASE_NEED_COUNT + maxi(0, grown), BASE_NEED_COUNT, NEED_PROGRESSION.size()))
+
+# T-053: a need gained over time is met by a building in town.
+func is_resident_need_met(need: String) -> bool:
+	match need:
+		"company":
+			return get_building_count("tavern") > 0
+		"order":
+			return get_building_count("courthouse") > 0
+	return true
+
+# T-053: unmet new needs cost a little happiness at the end of a day. Call it once
+# per finished day so a need is not charged twice. Ale and food are not charged
+# here: household consumption already handles them.
+func _apply_new_needs_cost(day: int) -> int:
+	var unmet: int = 0
+	for r in residents:
+		if not (r is Dictionary):
+			continue
+		for need in get_resident_needs_list(int(r.get("id", -1)), day).slice(BASE_NEED_COUNT):
+			if not is_resident_need_met(str(need)):
+				unmet += 1
+	if unmet > 0:
+		happiness = max(happiness - min(0.2 * float(unmet), 1.0), 0.0)
+	return unmet
 
 # T-053: a house has its wants met when it holds a full ale and food larder.
 func _house_wants_met(cell: Vector2i) -> bool:
@@ -1304,6 +1349,7 @@ func get_resident_person_info(rid: int) -> String:
 	var origin: String = str(rec.get("origin", "unknown"))
 	var home: Vector2i = rec.get("housing_cell", Vector2i(-1, -1))
 	var home_text: String = "none"
+	var need_parts: Array = []
 	var need_text: String = "none"
 	var want_text: String = "none"
 	if home != Vector2i(-1, -1):
@@ -1311,13 +1357,19 @@ func get_resident_person_info(rid: int) -> String:
 		var target: int = int(economy.HOUSE_LARDER_TARGET)
 		var ale: int = economy.get_building_stock(home, "ale")
 		var food: int = economy.get_building_stock(home, "food") + economy.get_building_stock(home, "grain")
-		need_text = "ale %d/%d, food %d/%d" % [ale, target, food, target]
+		need_parts.append("ale %d/%d" % [ale, target])
+		need_parts.append("food %d/%d" % [food, target])
 		if ale < target and food < target:
 			want_text = "ale and food"
 		elif ale < target:
 			want_text = "ale"
 		elif food < target:
 			want_text = "food"
+	# T-053: needs gained over time also show on the card.
+	for need in get_resident_needs_list(rid).slice(BASE_NEED_COUNT):
+		var n: String = str(need)
+		need_parts.append("%s %s" % [n, "met" if is_resident_need_met(n) else "miss"])
+	need_text = ", ".join(need_parts) if not need_parts.is_empty() else "none"
 	var job: String = str(rec.get("employed_building", ""))
 	if job == "":
 		job = "unemployed"
@@ -1751,6 +1803,9 @@ func _finalize_day(prev_day: int) -> void:
 		events.append("Low grain")
 	if money < 20 and not events.has("Low money"):
 		events.append("Low money")
+	# T-053: residents that gained new needs and have them unmet lose heart.
+	if _apply_new_needs_cost(prev_day) > 0 and not events.has("Unmet needs"):
+		events.append("Unmet needs")
 	day_log.append({"day": prev_day, "income": inc, "expenses": exp, "net": inc - exp, "events": events})
 	_day_log_income_mark = total_income
 	_day_log_expense_mark = total_expenses

@@ -4647,6 +4647,124 @@ func _init():
 	if t053b_ok:
 		print("T-053 AC-2 PASS")
 
+	# T-053: residents gain new needs over time.
+	var t053c_ok: bool = true
+	if instance == null or grid == null:
+		t053c_ok = false
+		failures.append("T-053 needs: instance or grid missing")
+	elif not instance.has_method("get_resident_needs_list") or not instance.has_method("is_resident_need_met"):
+		t053c_ok = false
+		failures.append("T-053 needs: helpers missing")
+	else:
+		var ts53c = instance.get_node_or_null("TimeSystem")
+		var t53c_day: int = int(ts53c.day) if ts53c != null else 1
+		var t53c_happy: float = instance.happiness
+		var t53c_residents: Array = instance.residents.duplicate(true)
+		var t53c_next_id: int = instance.next_resident_id
+		var t53c_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		_t057_clear_grid(grid)
+		_t057_clear_passers(passerbys)
+		instance.clear_resident_entities()
+		instance.residents = []
+		instance.next_resident_id = 1
+		if ts53c != null:
+			ts53c.day = 1
+		var home53c := Vector2i(5, 9)
+		grid.place_building(home53c, "housing")
+		var rid53c: int = instance.add_resident("passerby", "adult")
+		instance.assign_resident_housing(rid53c, home53c)
+		var base53c: Array = instance.get_resident_needs_list(rid53c, 1)
+		if base53c.size() != 2 or str(base53c[0]) != "ale" or str(base53c[1]) != "food":
+			t053c_ok = false
+			failures.append("T-053 needs: a new resident has needs %s" % str(base53c))
+		if instance.get_resident_needs_list(rid53c, 3).size() != 3:
+			t053c_ok = false
+			failures.append("T-053 needs: needs did not grow after 2 days")
+		var late53c: Array = instance.get_resident_needs_list(rid53c, 5)
+		if late53c.size() != 4 or str(late53c[3]) != "order":
+			t053c_ok = false
+			failures.append("T-053 needs: needs at day 5 are %s" % str(late53c))
+		if instance.get_resident_needs_list(rid53c, 99).size() != 4:
+			t053c_ok = false
+			failures.append("T-053 needs: needs grow past the last need")
+		# The new need shows on the hover card and is unmet without the building.
+		if ts53c != null:
+			ts53c.day = 3
+		var card53c: String = str(instance.get_resident_person_info(rid53c))
+		if card53c.find("company miss") < 0:
+			t053c_ok = false
+			failures.append("T-053 needs: hover card misses the new need: " + card53c)
+		# One unmet new need costs 0.2 once, and ale and food are not charged here.
+		instance.happiness = 50.0
+		if instance._apply_new_needs_cost(2) != 0 or absf(instance.happiness - 50.0) > 0.001:
+			t053c_ok = false
+			failures.append("T-053 needs: the starting needs were charged again")
+		instance.happiness = 50.0
+		if instance._apply_new_needs_cost(3) != 1:
+			t053c_ok = false
+			failures.append("T-053 needs: one unmet new need counted more than once")
+		if absf(instance.happiness - 49.8) > 0.001:
+			t053c_ok = false
+			failures.append("T-053 needs: one unmet need cost %f, expected 0.2" % (50.0 - instance.happiness))
+		# A tavern meets the company need, and the cost then drops to zero.
+		grid.place_building(Vector2i(7, 9), "tavern")
+		if not instance.is_resident_need_met("company"):
+			t053c_ok = false
+			failures.append("T-053 needs: a tavern did not meet the company need")
+		instance.happiness = 50.0
+		if instance._apply_new_needs_cost(3) != 0 or absf(instance.happiness - 50.0) > 0.001:
+			t053c_ok = false
+			failures.append("T-053 needs: a met need still cost happiness")
+		# An old save has no joined_day: the load starts the need clock today.
+		var slot53c: int = 96
+		if not instance.save_game(slot53c):
+			t053c_ok = false
+			failures.append("T-053 needs: save_game failed")
+		else:
+			var sp53c: String = ProjectSettings.globalize_path("user://save_%d.json" % slot53c)
+			var f53c := FileAccess.open(sp53c, FileAccess.READ)
+			if f53c == null:
+				t053c_ok = false
+				failures.append("T-053 needs: could not read the saved file")
+			else:
+				var d53c = JSON.parse_string(f53c.get_as_text())
+				f53c.close()
+				if not (d53c is Dictionary) or not (d53c.get("residents") is Array) or d53c["residents"].size() == 0 or not (d53c["residents"][0] is Dictionary):
+					t053c_ok = false
+					failures.append("T-053 needs: saved file has no resident record")
+				else:
+					var old_rec: Dictionary = d53c["residents"][0]
+					var old_id: int = int(old_rec.get("id", 1))
+					old_rec.erase("joined_day")
+					var t53c_load_day: int = t53c_day + 4
+					d53c["time_day"] = t53c_load_day
+					var w53c := FileAccess.open(sp53c, FileAccess.WRITE)
+					w53c.store_string(JSON.stringify(d53c))
+					w53c.close()
+					if not instance.load_game(slot53c):
+						t053c_ok = false
+						failures.append("T-053 needs: an old save without joined_day did not load")
+					else:
+						var loaded_rec: Dictionary = instance.get_resident_by_id(old_id)
+						if int(loaded_rec.get("joined_day", -1)) != t53c_load_day:
+							t053c_ok = false
+							failures.append("T-053 needs: an old save set joined_day to %s, expected %d" % [str(loaded_rec.get("joined_day", -1)), t53c_load_day])
+						if instance.get_resident_needs_list(old_id).size() != 2:
+							t053c_ok = false
+							failures.append("T-053 needs: an old save gave a resident all the new needs at once")
+			DirAccess.remove_absolute(sp53c)
+		# Restore the town.
+		instance.happiness = t53c_happy
+		instance.residents = t53c_residents
+		instance.next_resident_id = t53c_next_id
+		instance.clear_resident_entities()
+		if ts53c != null:
+			ts53c.day = t53c_day
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t53c_buildings)
+	if t053c_ok:
+		print("T-053 AC-3 PASS")
+
 	for m in t057_markers:
 		print(m)
 	for m in t058_markers:
