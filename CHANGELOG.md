@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.4.0](https://github.com/JoaquinLuisGuevarra96/royaume-game/compare/royaume-v0.3.0...royaume-v0.4.0) (2026-12-25)
+
+
+### Features
+
+* add building icons and HUD tooltips (T-050) ([0d2afe7](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/0d2afe7b02db22a6555a7145d206256629cabed4))
+* add building icons and HUD tooltips (T-050) ([edaa2a3](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/edaa2a30c9d366865092319147028513852dfede))
+* add tooltips to HUD and build buttons (T-050) ([6d0e4f3](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/6d0e4f36a87df0ae7416bf995330b4ca191a150f))
+* add tooltips to HUD and build buttons (T-050) ([1527704](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/152770432188dc7b02af5c0703aca7d69e06262d))
+* advisor quest first slice - place an inn (T-052) ([ab9039d](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/ab9039da58a463dd4a15802a49542689ec599ddb))
+* advisor quest first slice - place an inn (T-052) ([21e51a7](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/21e51a785fb7caa6669a61f5d5a11efc38255bc5))
+* advisor tasks scale with town growth and survive a reload (T-052) ([#63](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/63)) ([0c437f0](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/0c437f009024b3b19a3946b605bdac38a67c8802))
+* clamp hover info on screen and regroup Actions (UI slice 2) ([a7c6703](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/a7c6703a6dd5027babe40395f6724a8c40e6cd72))
+* clamp hover info on screen and regroup Actions by context (UI slice 2) ([a39e537](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/a39e537572a02030ac11a79883c51181c620221a))
+* collapsible build menu and repositioned UI text (UI slice 1) ([3e70b36](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/3e70b36349e49b829baa0136d153d506310ded4a))
+* collapsible build menu and repositioned UI text (UI slice 1) ([07e14d8](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/07e14d8b00ba2682af0828a028a3522c76508c85))
+* font size toggle (T-056 slice) ([b3d9606](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/b3d96065ba5e6fd2bd20ee84922faeea41d496e3))
+* font size toggle (T-056 slice) ([cf62052](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/cf62052c4a2bf1a354a7d56df452ea3372d6e5d4))
+* residents gain new needs over time (T-053) ([#62](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/62)) ([07ffa4b](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/07ffa4b2a892a04c9d26d6a1cc8dbf41057a6853))
+* restore camera view on load (T-073) ([4b01fcf](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/4b01fcfe59515d8603eb887441b1dc169c601dc9))
+* restore camera view on load (T-073) ([196ecdd](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/196ecdd7a0f85d4fe164a30d5430c4a7b3dd9f35))
+* show person info on hover (T-053 slice) ([#59](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/59)) ([0e95227](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/0e952279140a5d58db6ba8c147d0bf1be40a2f3f))
+* show unmet resident needs (T-053 slice) ([01cdd9e](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/01cdd9e16a18ed1d532cf7def8ad672ca85af53d))
+* show unmet resident needs (T-053 slice) ([e9d205e](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/e9d205ed87b3dc453ac6bea56e551bccacc58bac))
+* tie rent and happiness to resident wants (T-053 slice) ([#60](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/60)) ([0c9d141](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/0c9d1414ab97c3fe9392f19303cdbfe31530da25))
+* **ui:** walk passerbys on road centers (UI slice 3) ([#58](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/58)) ([a6986df](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/a6986df3402475b6d84b47ba847d36ae564ddbff))
+
+
+### Bug Fixes
+
+* repair playtest UI bugs (T-090) ([#61](https://github.com/JoaquinLuisGuevarra96/royaume-game/issues/61)) ([eadc700](https://github.com/JoaquinLuisGuevarra96/royaume-game/commit/eadc700f2caa7b8efe6d4c11d31d7aa1a3055f6f))
+
 ## [0.3.0](https://github.com/JoaquinLuisGuevarra96/royaume-game/compare/royaume-v0.2.0...royaume-v0.3.0) (2026-12-24)
 
 
