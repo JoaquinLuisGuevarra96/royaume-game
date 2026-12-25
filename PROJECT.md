@@ -2,17 +2,20 @@
 
 Medieval town management simulation game (codename: royaume). This repo holds the Godot 4 game only. Design docs, research, backlog and session state live in `royaume-hub`: https://github.com/JoaquinLuisGuevarra96/royaume-hub
 
+Process rules (`AGENTS.md`, `roles/`, `scripts/`) are authoritative only in `royaume-hub`; in this repo use `../royaume-hub/roles/` and `../royaume-hub/scripts/`. Task tracker: file tickets in `royaume-hub` only (no GitHub Issues).
+
 ## Commands
+Set `GODOT` to your Godot 4.8 console binary (for example `export GODOT="C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe"`), or set it to `godot` if that is on PATH. Then run:
 - Open project: open `game/project.godot` in the Godot 4 editor.
-- Run empty scene (headless): `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game res://scenes/main.tscn`
-- Import project (headless): `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game --import`
-- Smoke test: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/smoke.gd`
-- Performance benchmark: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/perf.gd`
-- Version check: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --version`
+- Run scene (headless): `"$GODOT" --headless --path game res://scenes/main.tscn`
+- Import project (headless): `"$GODOT" --headless --path game --import`
+- Smoke test: `"$GODOT" --headless --path game --script res://tests/smoke.gd`
+- Performance benchmark: `"$GODOT" --headless --path game --script res://tests/perf.gd`
+- Version check: `"$GODOT" --version`
 
 ## Versioning
 - This project follows Semantic Versioning (https://semver.org/): MAJOR.MINOR.PATCH.
-- Version is stored in the VERSION file at the repository root (currently 0.3.0).
+- Version is stored in the VERSION file at the repository root.
 - Releases and changelog are managed by release-please (release-please-config.json + .release-please-manifest.json).
 - Commit messages use Conventional Commits (feat, fix, chore, docs, ...); the commit type drives the semver bump:
   - feat  -> MINOR bump
@@ -25,7 +28,7 @@ Medieval town management simulation game (codename: royaume). This repo holds th
 - VERSION (repository root). Managed by release-please (release-type: simple).
 
 ## ID Formats
-- Tasks: T-### (monotonic, never reused; the task board lives in royaume-hub)
+- Tasks: T-### (monotonic, never reused; the task board is file tickets in royaume-hub)
 - Decisions: D-###
 - Acceptance criteria: AC-# (scoped to its contract)
 - Findings: F-###
@@ -37,4 +40,4 @@ Medieval town management simulation game (codename: royaume). This repo holds th
 
 ## Authorized Files
 - Game: game/**
-- Project files: README.md, PROJECT.md, AGENTS.md, roles/, scripts/, .github/
+- Project files: README.md, PROJECT.md, AGENTS.md, .github/
