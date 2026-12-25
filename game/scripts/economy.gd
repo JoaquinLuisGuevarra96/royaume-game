@@ -36,9 +36,15 @@ func _get_buildings_ref() -> Dictionary:
 	return {}
 
 # ---- per-building stock helpers ----
+func _empty_stock() -> Dictionary:
+	var stock: Dictionary = {}
+	for good in main.GOODS:
+		stock[good] = 0
+	return stock
+
 func _ensure_building_stock(cell: Vector2i) -> Dictionary:
 	if not building_stock.has(cell):
-		building_stock[cell] = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		building_stock[cell] = _empty_stock()
 	return building_stock[cell]
 
 func get_building_stock(cell: Vector2i, good: String) -> int:
@@ -454,7 +460,7 @@ func _load_building_stock(arr: Array) -> void:
 		var stocks: Dictionary = {}
 		if e.has("stocks") and e["stocks"] is Dictionary:
 			stocks = e["stocks"]
-		building_stock[cell] = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		building_stock[cell] = _empty_stock()
 		for good in main.GOODS:
 			building_stock[cell][good] = clampi(_safe_int(stocks.get(good, 0), 0), 0, main.GOOD_STOCK_CAP)
 

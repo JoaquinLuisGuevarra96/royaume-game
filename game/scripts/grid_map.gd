@@ -22,6 +22,9 @@ var tex_brewery: Texture2D
 
 var placed: Dictionary = {}  # Vector2i -> Color
 var buildings: Dictionary = {}  # Vector2i -> String
+# Cached building counts by type; updated on every place, remove and load.
+var building_counts: Dictionary = {}
+var buildings_version: int = 0
 var _unreachable_cache: Array = []
 var _unreachable_dirty: bool = true
 
@@ -127,6 +130,8 @@ func place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	if placed.has(cell) or buildings.has(cell):
 		return false
 	buildings[cell] = btype
+	building_counts[btype] = int(building_counts.get(btype, 0)) + 1
+	buildings_version += 1
 	_unreachable_dirty = true
 	place_building_node(cell, btype)
 	# T-076: notify main so per-building inn state can be initialized.
@@ -136,7 +141,11 @@ func place_building(cell: Vector2i, btype: String = "inn") -> bool:
 	return true
 
 func remove_building(cell: Vector2i) -> void:
-	if buildings.erase(cell):
+	if buildings.has(cell):
+		var removed_type: String = str(buildings[cell])
+		buildings.erase(cell)
+		building_counts[removed_type] = maxi(int(building_counts.get(removed_type, 0)) - 1, 0)
+		buildings_version += 1
 		_unreachable_dirty = true
 		if _building_nodes.has(cell):
 			var n = _building_nodes[cell]
@@ -189,9 +198,6 @@ func is_courthouse_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "courthouse"
 func is_town_hall_at(cell: Vector2i) -> bool:
 	return buildings.has(cell) and str(buildings[cell]) == "town_hall"
-
-func world_to_cell(world_pos: Vector3) -> Vector2i:
-	return Vector2i(int(floor(world_pos.x / CELL_SIZE)), int(floor(world_pos.z / CELL_SIZE)))
 
 func screen_to_cell(screen_pos: Vector2) -> Vector2i:
 	var cam := get_viewport().get_camera_3d()
@@ -305,6 +311,8 @@ const VALID_BUILDINGS := ["inn", "tavern", "market", "housing", "farm", "countin
 # building type.
 func load_buildings_from_array(arr: Array) -> void:
 	buildings.clear()
+	building_counts.clear()
+	buildings_version += 1
 	_unreachable_dirty = true
 	# free existing building nodes
 	for k in _building_nodes.keys():
@@ -326,8 +334,12 @@ func load_buildings_from_array(arr: Array) -> void:
 		if not (bt is String) or not VALID_BUILDINGS.has(bt):
 			continue
 		buildings[cell] = bt
+		building_counts[bt] = int(building_counts.get(bt, 0)) + 1
 		# create node
 		place_building_node(cell, buildings[cell])
+
+func get_building_count(btype: String) -> int:
+	return int(building_counts.get(btype, 0))
 
 func place_building_node(cell: Vector2i, btype: String) -> void:
 	# helper used by load to create visuals without re-checking placement

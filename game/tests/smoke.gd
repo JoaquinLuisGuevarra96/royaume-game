@@ -1014,9 +1014,11 @@ func _init():
 
 	# Behavior: town interconnection model (T-030): registry, cap, generic tick, brewery, save/load.
 	if instance.has_method("get_good_stock") and instance.has_method("add_good") and instance.has_method("take_good"):
-		for good in ["grain", "ale", "food", "ore", "tools"]:
+		for good in ["grain", "ale", "food"]:
 			if not instance.GOODS.has(good):
 				failures.append("goods registry missing %s" % good)
+		if instance.GOODS.has("ore") or instance.GOODS.has("tools"):
+			failures.append("inert goods still in registry (ore/tools)")
 		if not instance.GOODS["grain"].has("name") or not instance.GOODS["grain"].has("price") or not instance.GOODS["grain"].has("category"):
 			failures.append("good definition incomplete")
 		instance.building_stock.clear()
@@ -4526,7 +4528,7 @@ func _init():
 	if instance == null or ui == null or grid == null or passerbys == null:
 		t053_ok = false
 		failures.append("T-053: instance, UI, grid or spawner missing")
-	elif not instance.has_method("get_person_info_for_cell") or not ui.has_method("get_person_hover_info"):
+	elif not ui.has_method("get_person_hover_info"):
 		t053_ok = false
 		failures.append("T-053: person hover helpers missing")
 	else:

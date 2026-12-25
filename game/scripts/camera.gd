@@ -144,8 +144,6 @@ func _process(delta: float) -> void:
 	if moved:
 		_apply_rotation()
 
-func is_micro_active() -> bool:
-	return _micro_active
 
 # T-075: save the macro view, then aim the camera close at the building cell.
 # The micro view keeps the macro yaw for its starting side.
