@@ -1,5 +1,8 @@
 extends Node3D
 
+const AudioFx := preload("res://scripts/audio_fx.gd")
+const PersonInfo := preload("res://scripts/person_info.gd")
+
 const SAVE_PATH := "user://save.json"
 const AUTOSAVE_INTERVAL := 120.0
 const SAVE_SLOT_COUNT := 3
@@ -144,8 +147,6 @@ const GOODS := {
 	"grain": {"name": "Grain", "price": 1, "category": "food"},
 	"ale": {"name": "Ale", "price": 2, "category": "drink"},
 	"food": {"name": "Food", "price": 1, "category": "food"},
-	"ore": {"name": "Ore", "price": 3, "category": "material"},
-	"tools": {"name": "Tools", "price": 6, "category": "craft"},
 }
 const BREWERY_COST := 140
 const BREWERY_INTERVAL := 30.0
@@ -247,6 +248,8 @@ var research_hours_left: float = 0.0
 var grid: Node
 var time_sys: Node
 var audio_enabled: bool = true
+# T-056: colorblind-safe palette toggle.
+var colorblind_mode: bool = false
 var audio_player: AudioStreamPlayer
 var music_player: AudioStreamPlayer
 
@@ -285,7 +288,7 @@ func _ready() -> void:
 	audio_player.tree_exiting.connect(audio_player.stop)
 	music_player = AudioStreamPlayer.new()
 	add_child(music_player)
-	music_player.stream = _make_music()
+	music_player.stream = AudioFx.make_music()
 	music_player.volume_db = MUSIC_VOLUME_DB
 	music_player.tree_exiting.connect(music_player.stop)
 	if audio_enabled:
@@ -568,58 +571,18 @@ func play_sfx(sfx_name: String) -> void:
 	if not audio_enabled or audio_player == null:
 		return
 	var tone: Array = SFX_TONES.get(sfx_name, [440.0, 0.08])
-	audio_player.stream = _make_beep(float(tone[0]), float(tone[1]))
+	audio_player.stream = AudioFx.make_beep(float(tone[0]), float(tone[1]))
 	audio_player.play()
-
-# Short looping tune: eight sine notes that fade out, generated in code.
-func _make_music() -> AudioStreamWAV:
-	var sample_rate := 22050
-	var notes := [220.0, 277.18, 329.63, 277.18, 246.94, 293.66, 349.23, 293.66]
-	var note_dur := 0.4
-	var note_len := int(sample_rate * note_dur)
-	var samples := note_len * notes.size()
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	for i in range(samples):
-		var n: int = i / note_len
-		var f: float = float(notes[n % notes.size()])
-		var t: float = float(i - n * note_len) / float(sample_rate)
-		var env: float = 1.0 - min(t / note_dur, 1.0)
-		var v := int(sin(t * f * TAU) * 6000.0 * env)
-		data[i * 2] = v & 0xFF
-		data[i * 2 + 1] = (v >> 8) & 0xFF
-	var stream := AudioStreamWAV.new()
-	stream.mix_rate = sample_rate
-	stream.stereo = false
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = samples
-	return stream
-
-func _make_beep(freq: float = 440.0, duration: float = 0.08) -> AudioStreamWAV:
-	var sample_rate := 22050
-	var samples := int(sample_rate * duration)
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	for i in range(samples):
-		var t := float(i) / float(sample_rate)
-		var v := int(sin(t * freq * TAU) * 12000.0)
-		data[i * 2] = v & 0xFF
-		data[i * 2 + 1] = (v >> 8) & 0xFF
-	var stream := AudioStreamWAV.new()
-	stream.mix_rate = sample_rate
-	stream.stereo = false
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.data = data
-	return stream
 
 func get_building_count(btype: String) -> int:
 	var g = _get_grid()
-	if g == null or not g.has_method("get_buildings"):
+	if g == null:
 		return 0
-	var buildings: Dictionary = g.get_buildings()
+	if g.has_method("get_building_count"):
+		return int(g.get_building_count(btype))
+	if not ("buildings" in g):
+		return 0
+	var buildings: Dictionary = g.buildings
 	var n := 0
 	for b in buildings.values():
 		if str(b) == btype:
@@ -665,7 +628,7 @@ func on_building_removed(cell: Vector2i) -> void:
 # T-076: per-building inn state helpers.
 func _ensure_inn_state(cell: Vector2i) -> Dictionary:
 	if not inn_states.has(cell):
-		inn_states[cell] = {"level": inn_level, "rooms": inn_rooms, "occupied": inn_occupied}
+		inn_states[cell] = {"level": inn_level, "rooms": inn_rooms, "occupied": 0}
 	return inn_states[cell]
 
 func get_inn_level_for(cell: Vector2i) -> int:
@@ -696,9 +659,7 @@ func get_inn_appeal_for(cell: Vector2i) -> float:
 func upgrade_inn_for(cell: Vector2i) -> bool:
 	if get_building_count("inn") == 0:
 		return false
-	if not inn_states.has(cell):
-		inn_states[cell] = {"level": inn_level, "rooms": inn_rooms, "occupied": inn_occupied}
-	var st: Dictionary = inn_states[cell]
+	var st: Dictionary = _ensure_inn_state(cell)
 	var lvl: int = int(st.get("level", 1))
 	if lvl >= INN_MAX_LEVEL:
 		return false
@@ -710,27 +671,6 @@ func upgrade_inn_for(cell: Vector2i) -> bool:
 		total_expenses += cost
 	st["level"] = lvl + 1
 	st["rooms"] = max(int(st.get("rooms", 2)), (lvl + 1) + 1)
-	inn_states[cell] = st
-	play_sfx("upgrade")
-	return true
-
-func add_inn_room_for(cell: Vector2i) -> bool:
-	if get_building_count("inn") == 0:
-		return false
-	if not inn_states.has(cell):
-		inn_states[cell] = {"level": inn_level, "rooms": inn_rooms, "occupied": inn_occupied}
-	var st: Dictionary = inn_states[cell]
-	var rooms: int = int(st.get("rooms", 2))
-	if rooms >= INN_MAX_ROOMS:
-		return false
-	var cost: int = INN_ROOM_COST
-	if not god_mode:
-		if money < cost:
-			return false
-		money -= cost
-		total_expenses += cost
-	st["rooms"] = rooms + 1
-	inn_states[cell] = st
 	play_sfx("upgrade")
 	return true
 
@@ -857,48 +797,15 @@ func on_caravan_arrived() -> void:
 func is_market_day() -> bool:
 	return market_day_active
 
-func get_market_count() -> int:
-	var g = _get_grid()
-	if g == null or not g.has_method("get_buildings"):
-		return 0
-	var buildings: Dictionary = g.get_buildings()
-	var n: int = 0
-	for cell in buildings:
-		if str(buildings[cell]) == "market":
-			n += 1
-	return n
-
 func _refresh_building_counts() -> void:
-	cached_counting_houses = 0
-	cached_courthouses = 0
-	var buildings: Dictionary = economy._get_buildings_ref()
-	for cell in buildings:
-		var bt: String = str(buildings[cell])
-		if bt == "counting_house":
-			cached_counting_houses += 1
-		elif bt == "courthouse":
-			cached_courthouses += 1
+	cached_counting_houses = get_building_count("counting_house")
+	cached_courthouses = get_building_count("courthouse")
 
 func get_courthouse_count() -> int:
-	var g = _get_grid()
-	if g == null or not g.has_method("get_buildings"):
-		return 0
-	var buildings: Dictionary = g.get_buildings()
-	var n: int = 0
-	for cell in buildings:
-		if str(buildings[cell]) == "courthouse":
-			n += 1
-	return n
+	return get_building_count("courthouse")
 
 func has_town_hall() -> bool:
-	var g = _get_grid()
-	if g == null or not g.has_method("get_buildings"):
-		return false
-	var buildings: Dictionary = g.get_buildings()
-	for cell in buildings:
-		if str(buildings[cell]) == "town_hall":
-			return true
-	return false
+	return get_building_count("town_hall") > 0
 
 func apply_for_residency() -> bool:
 	# Residency v2 (T-038): a passerby applies at the town hall. Admits one
@@ -1046,15 +953,7 @@ func export_food(n: int = 1) -> bool:
 	return true
 
 func get_farm_count() -> int:
-	var g = _get_grid()
-	if g == null or not g.has_method("get_buildings"):
-		return 0
-	var buildings: Dictionary = g.get_buildings()
-	var n: int = 0
-	for cell in buildings:
-		if str(buildings[cell]) == "farm":
-			n += 1
-	return n
+	return get_building_count("farm")
 
 func get_farm_stock_total() -> int:
 	return economy.get_farm_stock_total()
@@ -1150,27 +1049,7 @@ func get_residents_per_house() -> int:
 	return 4
 
 func get_housing_count() -> int:
-	var g = _get_grid()
-	if g == null or not g.has_method("get_buildings"):
-		return 0
-	var buildings: Dictionary = g.get_buildings()
-	var n: int = 0
-	for cell in buildings:
-		if str(buildings[cell]) == "housing":
-			n += 1
-	return n
-
-func get_business_count() -> int:
-	var g = _get_grid()
-	if g == null or not g.has_method("get_buildings"):
-		return 0
-	var buildings: Dictionary = g.get_buildings()
-	var n: int = 0
-	for cell in buildings:
-		var b: String = str(buildings[cell])
-		if b == "inn" or b == "tavern" or b == "market" or b == "farm" or b == "counting_house" or b == "courthouse" or b == "brewery":
-			n += 1
-	return n
+	return get_building_count("housing")
 
 func get_resident_count() -> int:
 	return population
@@ -1342,86 +1221,10 @@ func _unlinked_resident_id() -> int:
 			return rid
 	return -1
 
-# T-053: a resident's hover text: name, age, origin, home, job, needs and wants.
+# T-053: person hover text comes from the PersonInfo module.
 func get_resident_person_info(rid: int) -> String:
-	var rec: Dictionary = get_resident_by_id(rid)
-	if rec.is_empty():
-		return ""
-	var nm: String = str(rec.get("name", get_person_name(rid - 1)))
-	var age: String = str(rec.get("age", "adult"))
-	var origin: String = str(rec.get("origin", "unknown"))
-	var home: Vector2i = rec.get("housing_cell", Vector2i(-1, -1))
-	var home_text: String = "none"
-	var need_parts: Array = []
-	var need_text: String = "none"
-	var want_text: String = "none"
-	if home != Vector2i(-1, -1):
-		home_text = "(%d,%d)" % [home.x, home.y]
-		var target: int = int(economy.HOUSE_LARDER_TARGET)
-		var ale: int = economy.get_building_stock(home, "ale")
-		var food: int = economy.get_building_stock(home, "food") + economy.get_building_stock(home, "grain")
-		need_parts.append("ale %d/%d" % [ale, target])
-		need_parts.append("food %d/%d" % [food, target])
-		if ale < target and food < target:
-			want_text = "ale and food"
-		elif ale < target:
-			want_text = "ale"
-		elif food < target:
-			want_text = "food"
-	# T-053: needs gained over time also show on the card.
-	for need in get_resident_needs_list(rid).slice(BASE_NEED_COUNT):
-		var n: String = str(need)
-		need_parts.append("%s %s" % [n, "met" if is_resident_need_met(n) else "miss"])
-	need_text = ", ".join(need_parts) if not need_parts.is_empty() else "none"
-	var job: String = str(rec.get("employed_building", ""))
-	if job == "":
-		job = "unemployed"
-	return "%s - %s, from %s, home %s, job %s | needs %s, wants %s" % [nm, age, origin, home_text, job, need_text, want_text]
+	return PersonInfo.resident_info(self, rid)
 
-# T-053: hover text for one moving person: resident info or a visitor's wish.
-func get_person_info(node: Node) -> String:
-	if node == null:
-		return ""
-	var rid = node.get("resident_id")
-	if rid != null:
-		return get_resident_person_info(int(rid))
-	var want = node.get("wanted_type")
-	if want == null:
-		return ""
-	var vname = node.get("person_name")
-	var nm: String = str(vname) if vname != null else "Stranger"
-	return "%s - visitor from outside, home none, job none | wants %s" % [nm, str(want)]
-
-# T-053: the people a hover can pick: resident entities and live visitors.
-func _person_nodes() -> Array:
-	var out: Array = []
-	for e in resident_entities:
-		if is_instance_valid(e):
-			out.append(e)
-	var sp = get_node_or_null("Passerbys")
-	if sp != null:
-		for c in sp.get_children():
-			if c is Node3D:
-				out.append(c)
-	return out
-
-# T-053: info for the person nearest a ground point, or "" when none is near.
-func get_person_info_near(world_pos: Vector3, radius: float = PERSON_HOVER_RADIUS) -> String:
-	var best: Node3D = null
-	var best_d: float = radius
-	for n in _person_nodes():
-		var d: float = Vector2(n.position.x - world_pos.x, n.position.z - world_pos.z).length()
-		if d <= best_d:
-			best_d = d
-			best = n
-	if best == null:
-		return ""
-	return get_person_info(best)
-
-# T-053: info for the person on a cell, or "" when none is near.
-func get_person_info_for_cell(cell: Vector2i) -> String:
-	var centre := Vector3(float(cell.x) * 64.0 + 32.0, 0.0, float(cell.y) * 64.0 + 32.0)
-	return get_person_info_near(centre)
 
 # Values system (T-036, hexagonal).
 func get_values() -> Dictionary:
@@ -1473,10 +1276,6 @@ func _sync_worker_assignments() -> void:
 		new_assign[cell] = give
 		to_assign -= give
 	worker_assignments = new_assign
-
-func get_assigned_workers(cell: Vector2i) -> int:
-	_sync_worker_assignments()
-	return int(worker_assignments.get(cell, 0))
 
 func get_total_assigned() -> int:
 	_sync_worker_assignments()

@@ -13,7 +13,7 @@ You are the town leader. You found the town from scratch on empty land next to a
 
 - `royaume-game` (this repo): Godot 4.8 game, tests, assets.
 - [royaume-hub](https://github.com/JoaquinLuisGuevarra96/royaume-hub): docs, research, backlog and session state.
-- [royaume-wiki](https://github.com/JoaquinLuisGuevarra96/royaume-wiki): design notes and references.
+- royaume-wiki: archived; design notes live in royaume-hub under `docs/`.
 
 ## Features
 

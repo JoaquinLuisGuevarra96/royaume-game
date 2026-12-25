@@ -218,7 +218,7 @@ func load_game(slot: int = -1) -> bool:
 	if parsed.get("building_stock") is Array:
 		main.economy._load_building_stock(parsed["building_stock"])
 	else:
-		var tg: Dictionary = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
+		var tg: Dictionary = {"grain": 0, "ale": 0, "food": 0}
 		if parsed.get("town_goods") is Dictionary:
 			var saved_goods: Dictionary = parsed["town_goods"]
 			for good in main.GOODS:
