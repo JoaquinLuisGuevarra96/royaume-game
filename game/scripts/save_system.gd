@@ -83,8 +83,8 @@ func save_game(slot: int = -1) -> bool:
 		"building_stock": main.economy._building_stock_save(),
 		"business_timers": main.economy._business_timers_array(),
 		"hauls": main.economy._hauls_save(),
-		"market_ale_stock": main.market_ale_stock,
-		"market_food_stock": main.market_food_stock,
+		"caravan_ale_stock": main.caravan_ale_stock,
+		"caravan_food_stock": main.caravan_food_stock,
 		"tax_timer": main.tax_timer,
 		"court_timer": main.court_timer,
 		"crime": main.crime,
@@ -273,8 +273,11 @@ func load_game(slot: int = -1) -> bool:
 		main.economy._load_hauls(parsed["hauls"])
 	else:
 		main.economy._load_hauls([])
-	main.market_ale_stock = maxi(_int(parsed.get("market_ale_stock", main.market_ale_stock), main.market_ale_stock), 0)
-	main.market_food_stock = maxi(_int(parsed.get("market_food_stock", main.market_food_stock), main.market_food_stock), 0)
+	# Migrate old saves that used the market_* key names.
+	var _ale_raw = parsed.get("caravan_ale_stock", parsed.get("market_ale_stock", main.caravan_ale_stock))
+	var _food_raw = parsed.get("caravan_food_stock", parsed.get("market_food_stock", main.caravan_food_stock))
+	main.caravan_ale_stock = maxi(_int(_ale_raw, main.caravan_ale_stock), 0)
+	main.caravan_food_stock = maxi(_int(_food_raw, main.caravan_food_stock), 0)
 	main.tax_timer = maxf(_num(parsed.get("tax_timer", main.tax_timer), main.tax_timer), 0.0)
 	main.court_timer = maxf(_num(parsed.get("court_timer", main.court_timer), main.court_timer), 0.0)
 	main.crime = clampf(_num(parsed.get("crime", main.crime), main.crime), 0.0, 100.0)

@@ -889,34 +889,34 @@ func _init():
 				if instance.money != market_before + instance.get_market_income():
 					failures.append("market visit did not grant income")
 		# buy/sell methods
-		instance.market_ale_stock = 3
+		instance.caravan_ale_stock = 3
 		instance.building_stock.clear()
 		instance.building_stock.clear()
 		instance.money = 100
 		if not instance.buy_ale(1):
 			failures.append("buy_ale failed")
 		else:
-			if instance.get_good_stock("ale") != 1 or instance.market_ale_stock != 2:
+			if instance.get_good_stock("ale") != 1 or instance.caravan_ale_stock != 2:
 				failures.append("buy_ale did not move stock")
 		instance.building_stock.clear()
 		instance.add_building_stock(mcell, "ale", 1)
-		instance.market_ale_stock = 0
+		instance.caravan_ale_stock = 0
 		instance.money = 0
 		if not instance.sell_ale(1):
 			failures.append("sell_ale failed")
 		else:
-			if instance.get_good_stock("ale") != 0 or instance.market_ale_stock != 1:
+			if instance.get_good_stock("ale") != 0 or instance.caravan_ale_stock != 1:
 				failures.append("sell_ale did not move stock")
 		# caravan supply: advance timer
-		instance.market_ale_stock = 0
-		instance.market_food_stock = 0
+		instance.caravan_ale_stock = 0
+		instance.caravan_food_stock = 0
 		instance.caravan_timer = 29.0
 		var time_sys = instance._get_time() if instance.has_method("_get_time") else null
 		if time_sys != null:
 			time_sys.paused = false
 			time_sys.speed = 1.0
 		instance._process(2.0)
-		if instance.market_ale_stock != 5 or instance.market_food_stock != 5:
+		if instance.caravan_ale_stock != 5 or instance.caravan_food_stock != 5:
 			failures.append("caravan supply did not add stock")
 
 		# Behavior: housing and residents (T-016).
@@ -1215,12 +1215,12 @@ func _init():
 	if instance.has_method("sell_produce"):
 		instance.building_stock.clear()
 		instance.add_building_stock(Vector2i(0, 0), "grain", 5)
-		instance.market_food_stock = 0
+		instance.caravan_food_stock = 0
 		instance.money = 0
 		if instance.sell_produce(2):
 			if instance.get_farm_stock_total() != 3:
 				failures.append("sell_produce did not reduce farm_stock")
-			if instance.market_food_stock != 2:
+			if instance.caravan_food_stock != 2:
 				failures.append("sell_produce did not increase market stock")
 			if instance.money != 2:
 				failures.append("sell_produce did not grant money")
@@ -1228,7 +1228,7 @@ func _init():
 			failures.append("sell_produce failed")
 		instance.building_stock.clear()
 		instance.building_stock.clear()
-		instance.market_food_stock = 0
+		instance.caravan_food_stock = 0
 	if instance.has_method("on_tavern_visited") and passerbys != null and passerbys.has_method("spawn_one") and grid != null:
 		var tcell := Vector2i(22, 8)
 		grid.place_building(tcell, "tavern")
@@ -1390,7 +1390,7 @@ func _init():
 			failures.append("outside food prices wrong")
 		# import requires caravan present
 		instance.caravan_present = false
-		instance.market_ale_stock = 0
+		instance.caravan_ale_stock = 0
 		instance.money = 100
 		if instance.import_ale(1):
 			failures.append("import_ale succeeded without caravan")
@@ -1399,32 +1399,32 @@ func _init():
 		if not instance.is_caravan_present():
 			failures.append("on_caravan_arrived did not set caravan_present")
 		# import ale
-		instance.market_ale_stock = 0
+		instance.caravan_ale_stock = 0
 		instance.money = 100
 		if not instance.import_ale(2):
 			failures.append("import_ale failed with caravan present")
-		elif instance.market_ale_stock != 2 or instance.money != 100 - 6:
+		elif instance.caravan_ale_stock != 2 or instance.money != 100 - 6:
 			failures.append("import_ale did not update stock and money")
 		# export ale
-		instance.market_ale_stock = 3
+		instance.caravan_ale_stock = 3
 		instance.money = 0
 		if not instance.export_ale(2):
 			failures.append("export_ale failed")
-		elif instance.market_ale_stock != 1 or instance.money != 12:
+		elif instance.caravan_ale_stock != 1 or instance.money != 12:
 			failures.append("export_ale did not update stock and money")
 		# import food
-		instance.market_food_stock = 0
+		instance.caravan_food_stock = 0
 		instance.money = 100
 		if not instance.import_food(1):
 			failures.append("import_food failed")
-		elif instance.market_food_stock != 1 or instance.money != 98:
+		elif instance.caravan_food_stock != 1 or instance.money != 98:
 			failures.append("import_food did not update stock and money")
 		# export food
-		instance.market_food_stock = 2
+		instance.caravan_food_stock = 2
 		instance.money = 0
 		if not instance.export_food(1):
 			failures.append("export_food failed")
-		elif instance.market_food_stock != 1 or instance.money != 5:
+		elif instance.caravan_food_stock != 1 or instance.money != 5:
 			failures.append("export_food did not update stock and money")
 		# caravan presence expires
 		instance.caravan_present = true
@@ -3627,8 +3627,8 @@ func _init():
 			instance.money = 1000
 			instance.total_income = 0
 			instance.total_expenses = 0
-			instance.market_ale_stock = 5
-			instance.market_food_stock = 5
+			instance.caravan_ale_stock = 5
+			instance.caravan_food_stock = 5
 			# Toggle open and check the panel is visible and fills labels.
 			ui.toggle_trade_panel()
 			ui._process(0.0)
@@ -3643,13 +3643,13 @@ func _init():
 			if not ui._do_trade("buy_ale", 1):
 				t086_ok = false
 				failures.append("T-086: buy_ale trade failed")
-			if instance.money != 996 or instance.market_ale_stock != 4 or instance.economy.get_good_stock("ale") != 1:
+			if instance.money != 996 or instance.caravan_ale_stock != 4 or instance.economy.get_good_stock("ale") != 1:
 				t086_ok = false
 				failures.append("T-086: buy_ale move wrong")
 			if not ui._do_trade("sell_ale", 1):
 				t086_ok = false
 				failures.append("T-086: sell_ale trade failed")
-			if instance.money != 998 or instance.market_ale_stock != 5 or instance.economy.get_good_stock("ale") != 0:
+			if instance.money != 998 or instance.caravan_ale_stock != 5 or instance.economy.get_good_stock("ale") != 0:
 				t086_ok = false
 				failures.append("T-086: sell_ale move wrong")
 			# Caravan import/export is refused without a caravan.
@@ -3662,17 +3662,17 @@ func _init():
 				failures.append("T-086: no refusal feedback without a caravan")
 			# With a caravan, import and export move stock and money.
 			instance.caravan_present = true
-			instance.market_food_stock = 0
+			instance.caravan_food_stock = 0
 			if not ui._do_trade("import_food", 1):
 				t086_ok = false
 				failures.append("T-086: import_food failed with a caravan")
-			if instance.money != 996 or instance.market_food_stock != 1:
+			if instance.money != 996 or instance.caravan_food_stock != 1:
 				t086_ok = false
 				failures.append("T-086: import_food move wrong")
 			if not ui._do_trade("export_food", 1):
 				t086_ok = false
 				failures.append("T-086: export_food failed")
-			if instance.money != 1001 or instance.market_food_stock != 0:
+			if instance.money != 1001 or instance.caravan_food_stock != 0:
 				t086_ok = false
 				failures.append("T-086: export_food move wrong")
 			# F6 closes the panel.
@@ -4788,11 +4788,11 @@ func _init():
 			instance.exit_micro_view()
 		var t91_stock: Dictionary = instance.building_stock.duplicate(true)
 		var t91_money: int = instance.money
-		var t91_food: int = instance.market_food_stock
+		var t91_food: int = instance.caravan_food_stock
 		instance.building_stock.clear()
 		instance.add_building_stock(Vector2i(0, 0), "grain", 2)
 		instance.money = 100
-		instance.market_food_stock = 0
+		instance.caravan_food_stock = 0
 		var t91_s := InputEventKey.new()
 		t91_s.keycode = KEY_S
 		t91_s.pressed = true
@@ -4835,13 +4835,13 @@ func _init():
 			failures.append("T-091: Help still lists S for sell produce")
 		instance.building_stock = t91_stock.duplicate(true)
 		instance.money = t91_money
-		instance.market_food_stock = t91_food
+		instance.caravan_food_stock = t91_food
 	if t091_ok:
 		print("T-091 AC-1 PASS")
 
 	# T-093: stock model and goods routing. Per-building stock only: houses haul
 	# grain as food, market purchases land in a market, visits use local stock.
-	# Exception: the caravan trade ledger (market_ale_stock/market_food_stock) is
+	# Exception: the caravan trade ledger (caravan_ale_stock/caravan_food_stock) is
 	# the market's outside buy/sell pool, not per-building stock.
 	var t093_ok: bool = true
 	if instance == null or grid == null or ts == null:
@@ -4857,8 +4857,8 @@ func _init():
 		var t93_happiness: float = instance.happiness
 		var t93_population: int = instance.population
 		var t93_consumption: float = instance.consumption_timer
-		var t93_market_ale: int = instance.market_ale_stock
-		var t93_market_food: int = instance.market_food_stock
+		var t93_market_ale: int = instance.caravan_ale_stock
+		var t93_market_food: int = instance.caravan_food_stock
 		var t93_occupied: int = instance.inn_occupied
 		var t93_paused: bool = ts.paused
 		var t93_speed: float = ts.speed
@@ -4900,7 +4900,7 @@ func _init():
 		instance.business_timers.clear()
 		instance.consumption_timer = 0.0
 		instance.money = 100
-		instance.market_ale_stock = 2
+		instance.caravan_ale_stock = 2
 		if instance.buy_ale(1):
 			t093_ok = false
 			failures.append("T-093: buy_ale worked with no market")
@@ -4910,12 +4910,12 @@ func _init():
 		var market93 := Vector2i(9, 8)
 		grid.place_building(market93, "market")
 		instance.money = 100
-		instance.market_ale_stock = 2
+		instance.caravan_ale_stock = 2
 		if not instance.buy_ale(1):
 			t093_ok = false
 			failures.append("T-093: buy_ale failed with a market")
 		else:
-			if instance.money != 96 or instance.market_ale_stock != 1:
+			if instance.money != 96 or instance.caravan_ale_stock != 1:
 				t093_ok = false
 				failures.append("T-093: buy_ale money or market stock wrong")
 			if instance.get_building_stock(market93, "ale") != 1:
@@ -4926,7 +4926,7 @@ func _init():
 					t093_ok = false
 					failures.append("T-093: bought ale landed in another building")
 		instance.add_building_stock(market93, "food", instance.GOOD_STOCK_CAP)
-		instance.market_food_stock = 1
+		instance.caravan_food_stock = 1
 		instance.money = 100
 		if instance.buy_food(1) or instance.money != 100:
 			t093_ok = false
@@ -4992,8 +4992,8 @@ func _init():
 		instance.happiness = t93_happiness
 		instance.population = t93_population
 		instance.consumption_timer = t93_consumption
-		instance.market_ale_stock = t93_market_ale
-		instance.market_food_stock = t93_market_food
+		instance.caravan_ale_stock = t93_market_ale
+		instance.caravan_food_stock = t93_market_food
 		instance.inn_occupied = t93_occupied
 		ts.set_paused(t93_paused)
 		ts.set_speed(t93_speed)
@@ -5108,7 +5108,7 @@ func _init():
 			raw94["time_hour"] = 99.0
 			raw94["crime"] = 999.0
 			raw94["quest_index"] = -10
-			raw94["market_ale_stock"] = -5
+			raw94["caravan_ale_stock"] = -5
 			raw94["placed"] = [{"x": 999, "y": 2}, {"x": "a", "y": 3}, {"x": 3, "y": 3, "r": "red"}, {"x": 4, "y": 4, "r": 2.0, "g": -1.0, "b": 0.5}]
 			raw94["buildings"] = [{"x": -1, "y": 4, "type": "inn"}, {"x": 5, "y": 5, "type": 42}, {"x": 6, "y": 6, "type": "castle"}, {"x": 7, "y": 7, "type": "farm"}]
 			raw94["worker_assignments"] = ["bad", {"x": 50, "y": 5, "count": 2}, {"x": 8, "y": 8, "count": "many"}]
@@ -5131,7 +5131,7 @@ func _init():
 				if ts.day != 1 or ts.speed > 8.0 or ts.hour > 24.0 or instance.crime > 100.0:
 					t094_ok = false
 					failures.append("T-094: time, speed or crime not clamped")
-				if instance.quest_index != 0 or instance.market_ale_stock != 0:
+				if instance.quest_index != 0 or instance.caravan_ale_stock != 0:
 					t094_ok = false
 					failures.append("T-094: quest index or market stock not clamped")
 				if instance.money < 0:

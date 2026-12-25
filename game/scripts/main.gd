@@ -183,8 +183,8 @@ var business_timers: Dictionary:
 # Caravan trade ledger: stock held for outside buy/sell via the market.
 # This is NOT per-building stock. It is the market's trade pool for caravans
 # and import/export. Per-building stock lives in economy.building_stock.
-var market_ale_stock: int = 0
-var market_food_stock: int = 0
+var caravan_ale_stock: int = 0
+var caravan_food_stock: int = 0
 var worker_assignments: Dictionary = {}  # Vector2i -> int (assigned workers per business building)
 var tax_timer: float = 0.0
 var court_timer: float = 0.0
@@ -919,7 +919,7 @@ func import_ale(n: int = 1) -> bool:
 		return false
 	money -= cost
 	total_expenses += cost
-	market_ale_stock += n
+	caravan_ale_stock += n
 	return true
 
 func import_food(n: int = 1) -> bool:
@@ -930,15 +930,15 @@ func import_food(n: int = 1) -> bool:
 		return false
 	money -= cost
 	total_expenses += cost
-	market_food_stock += n
+	caravan_food_stock += n
 	return true
 
 func export_ale(n: int = 1) -> bool:
 	if n <= 0 or not caravan_present:
 		return false
-	if market_ale_stock < n:
+	if caravan_ale_stock < n:
 		return false
-	market_ale_stock -= n
+	caravan_ale_stock -= n
 	var gain: int = n * get_outside_sell_price_ale()
 	money += gain
 	total_income += gain
@@ -947,9 +947,9 @@ func export_ale(n: int = 1) -> bool:
 func export_food(n: int = 1) -> bool:
 	if n <= 0 or not caravan_present:
 		return false
-	if market_food_stock < n:
+	if caravan_food_stock < n:
 		return false
-	market_food_stock -= n
+	caravan_food_stock -= n
 	var gain: int = n * get_outside_sell_price_food()
 	money += gain
 	total_income += gain
@@ -1398,7 +1398,7 @@ func buy_ale(n: int = 1) -> bool:
 	if n <= 0:
 		return false
 	var cost: int = n * MARKET_BUY_PRICE_ALE
-	if money < cost or market_ale_stock < n:
+	if money < cost or caravan_ale_stock < n:
 		return false
 	var dest: Vector2i = economy.find_market_with_room("ale", n)
 	if dest == Vector2i(-1, -1):
@@ -1407,14 +1407,14 @@ func buy_ale(n: int = 1) -> bool:
 		return false
 	money -= cost
 	total_expenses += cost
-	market_ale_stock -= n
+	caravan_ale_stock -= n
 	return true
 
 func buy_food(n: int = 1) -> bool:
 	if n <= 0:
 		return false
 	var cost: int = n * MARKET_BUY_PRICE_FOOD
-	if money < cost or market_food_stock < n:
+	if money < cost or caravan_food_stock < n:
 		return false
 	var dest: Vector2i = economy.find_market_with_room("food", n)
 	if dest == Vector2i(-1, -1):
@@ -1423,13 +1423,13 @@ func buy_food(n: int = 1) -> bool:
 		return false
 	money -= cost
 	total_expenses += cost
-	market_food_stock -= n
+	caravan_food_stock -= n
 	return true
 
 func sell_ale(n: int = 1) -> bool:
 	if n <= 0 or economy.take_good("ale", n) < n:
 		return false
-	market_ale_stock += n
+	caravan_ale_stock += n
 	money += n * MARKET_SELL_PRICE_ALE
 	total_income += n * MARKET_SELL_PRICE_ALE
 	return true
@@ -1437,7 +1437,7 @@ func sell_ale(n: int = 1) -> bool:
 func sell_food(n: int = 1) -> bool:
 	if n <= 0 or economy.take_good("food", n) < n:
 		return false
-	market_food_stock += n
+	caravan_food_stock += n
 	money += n * MARKET_SELL_PRICE_FOOD
 	total_income += n * MARKET_SELL_PRICE_FOOD
 	return true
@@ -1445,7 +1445,7 @@ func sell_food(n: int = 1) -> bool:
 func sell_produce(n: int = 1) -> bool:
 	if n <= 0 or economy.take_good("grain", n) < n:
 		return false
-	market_food_stock += n
+	caravan_food_stock += n
 	money += n * MARKET_SELL_PRICE_FOOD
 	total_income += n * MARKET_SELL_PRICE_FOOD
 	play_sfx("restock")
@@ -1756,8 +1756,8 @@ func _process(delta: float) -> void:
 		caravan_timer += delta * ts.speed
 		if caravan_timer >= CARAVAN_INTERVAL:
 			caravan_timer -= CARAVAN_INTERVAL
-			market_ale_stock += CARAVAN_AMOUNT
-			market_food_stock += CARAVAN_AMOUNT
+			caravan_ale_stock += CARAVAN_AMOUNT
+			caravan_food_stock += CARAVAN_AMOUNT
 		# Caravan visits (trade routes, T-019).
 		caravan_arrival_timer += delta * ts.speed
 		if caravan_arrival_timer >= CARAVAN_VISIT_INTERVAL:

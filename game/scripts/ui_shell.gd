@@ -1132,12 +1132,12 @@ func _trade_block_reason(action_name: String) -> String:
 		"buy_ale":
 			if _main.money < int(_main.MARKET_BUY_PRICE_ALE):
 				return "not enough coins"
-			if int(_main.market_ale_stock) < 1:
+			if int(_main.caravan_ale_stock) < 1:
 				return "no market ale stock"
 		"buy_food":
 			if _main.money < int(_main.MARKET_BUY_PRICE_FOOD):
 				return "not enough coins"
-			if int(_main.market_food_stock) < 1:
+			if int(_main.caravan_food_stock) < 1:
 				return "no market food stock"
 		"sell_ale":
 			if _main.economy.get_good_stock("ale") < 1:
@@ -1158,12 +1158,12 @@ func _trade_block_reason(action_name: String) -> String:
 		"export_ale":
 			if not _main.is_caravan_present():
 				return "no caravan here"
-			if int(_main.market_ale_stock) < 1:
+			if int(_main.caravan_ale_stock) < 1:
 				return "no market ale stock"
 		"export_food":
 			if not _main.is_caravan_present():
 				return "no caravan here"
-			if int(_main.market_food_stock) < 1:
+			if int(_main.caravan_food_stock) < 1:
 				return "no market food stock"
 	return "requirements not met"
 
@@ -1191,8 +1191,8 @@ func _do_trade(action_name: String, amount: int = 1) -> bool:
 func _update_trade_panel() -> void:
 	if _main == null or lbl_trade_market == null:
 		return
-	var ma: int = int(_main.market_ale_stock)
-	var mf: int = int(_main.market_food_stock)
+	var ma: int = int(_main.caravan_ale_stock)
+	var mf: int = int(_main.caravan_food_stock)
 	var ta: int = int(_main.economy.get_good_stock("ale"))
 	var tf: int = int(_main.economy.get_good_stock("food"))
 	_set_text(lbl_trade_market, "Market stock: ale %d, food %d | Town stock: ale %d, food %d" % [ma, mf, ta, tf])
