@@ -180,6 +180,9 @@ var building_stock: Dictionary:
 var business_timers: Dictionary:
 	get: return economy.business_timers
 	set(v): economy.business_timers = v
+# Caravan trade ledger: stock held for outside buy/sell via the market.
+# This is NOT per-building stock. It is the market's trade pool for caravans
+# and import/export. Per-building stock lives in economy.building_stock.
 var market_ale_stock: int = 0
 var market_food_stock: int = 0
 var worker_assignments: Dictionary = {}  # Vector2i -> int (assigned workers per business building)

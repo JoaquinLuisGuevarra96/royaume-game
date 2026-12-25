@@ -4841,6 +4841,8 @@ func _init():
 
 	# T-093: stock model and goods routing. Per-building stock only: houses haul
 	# grain as food, market purchases land in a market, visits use local stock.
+	# Exception: the caravan trade ledger (market_ale_stock/market_food_stock) is
+	# the market's outside buy/sell pool, not per-building stock.
 	var t093_ok: bool = true
 	if instance == null or grid == null or ts == null:
 		t093_ok = false
