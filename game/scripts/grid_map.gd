@@ -50,6 +50,8 @@ func _load_textures() -> void:
 		"counting_house": "res://assets/sprites/counting_house.png",
 		"courthouse": "res://assets/sprites/courthouse.png",
 		"grass": "res://assets/sprites/grass.png",
+		"town_hall": "res://assets/sprites/town_hall.png",
+		"brewery": "res://assets/sprites/brewery.png",
 	}
 	for k in pairs:
 		var p: String = pairs[k]
@@ -65,7 +67,8 @@ func _load_textures() -> void:
 				"counting_house": tex_counting_house = t
 				"courthouse": tex_courthouse = t
 				"grass": tex_grass = t
-	# town_hall and brewery have no sprites; use colors.
+				"town_hall": tex_town_hall = t
+				"brewery": tex_brewery = t
 
 func _build_ground() -> void:
 	_ground = MeshInstance3D.new()
@@ -166,6 +169,8 @@ func _tex_for(btype: String) -> Texture2D:
 		"farm": return tex_farm
 		"counting_house": return tex_counting_house
 		"courthouse": return tex_courthouse
+		"town_hall": return tex_town_hall
+		"brewery": return tex_brewery
 	return null
 
 func _color_for(btype: String) -> Color:
