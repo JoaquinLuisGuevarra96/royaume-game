@@ -1,7 +1,7 @@
 # Art Bible (Pixel Art) — Royaume
 
-Also called: **style guide**, **art style guide**, or **art bible**.  
-This file is the single source of truth for pixel art in this project.  
+Also called: **style guide**, **art style guide**, or **art bible**.
+This file is the single source of truth for pixel art in this project.
 When an existing sprite and this document disagree, this document wins and the sprite goes on the legacy list.
 
 ## 1. Visual pillars
