@@ -122,6 +122,9 @@ const MARKET_SELL_PRICE_ALE := 2
 const MARKET_SELL_PRICE_FOOD := 1
 const RESTOCK_COST := 20
 const RESTOCK_AMOUNT := 5
+# Stock model: visitor buildings keep their own stock and refill by cart.
+const VISITOR_STOCK_TARGET := 8
+const TAVERN_GRAIN_TARGET := 4
 const SERVED_BONUS := 5
 const TAVERN_FARM_BONUS := 2
 
@@ -1503,12 +1506,41 @@ func _get_housing_cells() -> Array:
 
 func _refill_house_larder(cell: Vector2i, good: String) -> void:
 	var target: int = economy.HOUSE_LARDER_TARGET
-	var have: int = economy.get_building_stock(cell, good)
 	if good == "food":
-		have += economy.get_building_stock(cell, "grain")
+		# Grain counts as food for a house, so the cart hauls grain when no
+		# building holds food.
+		var have_food: int = economy.get_building_stock(cell, "food") + economy.get_building_stock(cell, "grain")
+		if have_food >= target:
+			return
+		if economy.has_pending_haul(cell, "food") or economy.has_pending_haul(cell, "grain"):
+			return
+		if economy.request_haul(cell, "food", target - have_food):
+			return
+		economy.request_haul(cell, "grain", target - have_food)
+		return
+	var have: int = economy.get_building_stock(cell, good)
 	if have >= target:
 		return
 	economy.request_haul(cell, good, target - have)
+
+# Visitor buildings (inn, tavern) keep their own stock and refill by cart.
+func _refill_good(cell: Vector2i, good: String, target: int) -> void:
+	var have: int = economy.get_building_stock(cell, good)
+	if have >= target or economy.has_pending_haul(cell, good):
+		return
+	economy.request_haul(cell, good, target - have)
+
+func _refill_visitors() -> void:
+	var buildings: Dictionary = economy._get_buildings_ref()
+	for cell in buildings:
+		var btype: String = str(buildings[cell])
+		if btype == "inn":
+			_refill_good(cell, "ale", VISITOR_STOCK_TARGET)
+			_refill_good(cell, "food", VISITOR_STOCK_TARGET)
+		elif btype == "tavern":
+			_refill_good(cell, "ale", VISITOR_STOCK_TARGET)
+			_refill_good(cell, "food", VISITOR_STOCK_TARGET)
+			_refill_good(cell, "grain", TAVERN_GRAIN_TARGET)
 
 func _run_consumption() -> void:
 	var residents: int = get_resident_count()
@@ -1558,11 +1590,18 @@ func on_market_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	total_income += MARKET_INCOME
 	_show_income_at(cell, MARKET_INCOME)
 
+# Stock model: bought goods land in a market building's own stock. They move
+# from there by cart. With no market or no room, the purchase is refused.
 func buy_ale(n: int = 1) -> bool:
+	if n <= 0:
+		return false
 	var cost: int = n * MARKET_BUY_PRICE_ALE
 	if money < cost or market_ale_stock < n:
 		return false
-	if economy.add_good("ale", n) < n:
+	var dest: Vector2i = economy.find_market_with_room("ale", n)
+	if dest == Vector2i(-1, -1):
+		return false
+	if economy.add_building_stock(dest, "ale", n) < n:
 		return false
 	money -= cost
 	total_expenses += cost
@@ -1570,10 +1609,15 @@ func buy_ale(n: int = 1) -> bool:
 	return true
 
 func buy_food(n: int = 1) -> bool:
+	if n <= 0:
+		return false
 	var cost: int = n * MARKET_BUY_PRICE_FOOD
 	if money < cost or market_food_stock < n:
 		return false
-	if economy.add_good("food", n) < n:
+	var dest: Vector2i = economy.find_market_with_room("food", n)
+	if dest == Vector2i(-1, -1):
+		return false
+	if economy.add_building_stock(dest, "food", n) < n:
 		return false
 	money -= cost
 	total_expenses += cost
@@ -1607,13 +1651,10 @@ func sell_produce(n: int = 1) -> bool:
 
 func on_tavern_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	var gain: int = get_tavern_income()
-	# Farm stock (grain) for the tavern bonus: pull and consume from buildings.
-	if economy.get_total_stock("grain") > 0:
-		economy.pull_stock(cell, "grain", 1)
+	# Stock model: a visit uses only the tavern's own stock. Carts refill it.
+	if economy.get_building_stock(cell, "grain") > 0:
 		economy.take_building_stock(cell, "grain", 1)
 		gain += TAVERN_FARM_BONUS
-	economy.pull_stock(cell, "ale", 1)
-	economy.pull_stock(cell, "food", 1)
 	var had_both: bool = economy.get_building_stock(cell, "ale") > 0 and economy.get_building_stock(cell, "food") > 0
 	var had_one: bool = (economy.get_building_stock(cell, "ale") > 0) != (economy.get_building_stock(cell, "food") > 0)
 	var had_none: bool = economy.get_building_stock(cell, "ale") <= 0 and economy.get_building_stock(cell, "food") <= 0
@@ -1639,9 +1680,7 @@ func on_passerby_visited(cell: Vector2i = Vector2i(-1, -1)) -> void:
 	var gain: int = get_income_per_visit()
 	# The inn level bonus applies only to a served visit (ale or food).
 	var level_bonus: int = (inn_level - 1) * INN_LEVEL_INCOME
-	# Pull from nearest source if the inn is empty.
-	economy.pull_stock(cell, "ale", 1)
-	economy.pull_stock(cell, "food", 1)
+	# Stock model: a visit uses only the inn's own stock. Carts refill it.
 	var had_both: bool = economy.get_building_stock(cell, "ale") > 0 and economy.get_building_stock(cell, "food") > 0
 	var had_one: bool = (economy.get_building_stock(cell, "ale") > 0) != (economy.get_building_stock(cell, "food") > 0)
 	var had_none: bool = economy.get_building_stock(cell, "ale") <= 0 and economy.get_building_stock(cell, "food") <= 0
@@ -1941,6 +1980,7 @@ func _process(delta: float) -> void:
 		if consumption_timer >= CONSUMPTION_INTERVAL:
 			consumption_timer -= CONSUMPTION_INTERVAL
 			_run_consumption()
+			_refill_visitors()
 		# T-087: carts move along the roads and deliver their load on arrival. This
 		# runs before production so a cart ordered this frame starts next frame.
 		economy._process_hauls(delta * ts.speed)

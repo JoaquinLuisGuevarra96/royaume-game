@@ -87,34 +87,22 @@ func _is_supplier_cell(cell: Vector2i) -> bool:
 		return false
 	return str(buildings[cell]) != "housing"
 
-func find_nearest_with_stock(cell: Vector2i, good: String) -> Vector2i:
+# Market purchase destination: the first market building (by cell order) with
+# room for the whole amount. Returns (-1, -1) when no market can take it.
+func find_market_with_room(good: String, amount: int) -> Vector2i:
+	if not main.GOODS.has(good) or amount <= 0:
+		return Vector2i(-1, -1)
+	var buildings: Dictionary = _get_buildings_ref()
 	var best: Vector2i = Vector2i(-1, -1)
-	var best_dist: float = 1e9
-	for other in building_stock:
-		if other == cell:
+	for cell in buildings:
+		if str(buildings[cell]) != "market":
 			continue
-		if not _is_supplier_cell(other):
+		_ensure_building_stock(cell)
+		if get_building_stock(cell, good) + amount > int(main.GOOD_STOCK_CAP):
 			continue
-		if get_building_stock(other, good) <= 0:
-			continue
-		var d: float = Vector2(cell).distance_to(Vector2(other))
-		if d < best_dist:
-			best_dist = d
-			best = other
+		if best == Vector2i(-1, -1) or cell.x < best.x or (cell.x == best.x and cell.y < best.y):
+			best = cell
 	return best
-
-func pull_stock(to_cell: Vector2i, good: String, amount: int) -> int:
-	if amount <= 0:
-		return 0
-	var source: Vector2i = find_nearest_with_stock(to_cell, good)
-	if source != Vector2i(-1, -1):
-		var avail: int = get_building_stock(source, good)
-		var want: int = min(amount, avail)
-		var moved: int = take_building_stock(source, good, want)
-		if moved > 0:
-			add_building_stock(to_cell, good, moved)
-		return moved
-	return 0
 
 # ---- local goods movement (T-087) ----
 # A road path joins two buildings when both have a clear column to the fixed main
