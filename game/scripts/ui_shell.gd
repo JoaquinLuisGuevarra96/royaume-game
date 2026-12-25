@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+const HoverInfo := preload("res://scripts/hover_info.gd")
+const PersonInfo := preload("res://scripts/person_info.gd")
+
 var _main: Node
 var _ts: Node
 var _grid: Node
@@ -110,6 +113,12 @@ var _last_ctx_cell: Vector2i = Vector2i(-999, -999)
 var _last_hover_cell: Vector2i = Vector2i(-999, -999)
 var _last_hover_mouse_pos: Vector2 = Vector2(-999, -999)
 var _last_mouse_pos: Vector2 = Vector2(-999, -999)
+# Hover scan cache: rebuild the hover text only on a new cell or after this delay.
+const HOVER_REFRESH := 0.25
+var _hover_cache_cell: Vector2i = Vector2i(-999, -999)
+var _hover_cache_text: String = ""
+var _hover_cache_person_empty: bool = true
+var _hover_cache_timer: float = 0.0
 var lbl_micro_title: Label
 var lbl_micro_status: Label
 var lbl_micro_rooms: Label
@@ -217,6 +226,12 @@ func _ready() -> void:
 	btn_font.tooltip_text = "Change UI font size."
 	btn_font.pressed.connect(_on_font_pressed)
 	top_bar.add_child(btn_font)
+	# T-056: colorblind-safe palette toggle.
+	var btn_cb := Button.new()
+	btn_cb.text = "Colorblind: off"
+	btn_cb.tooltip_text = "Toggle colorblind-safe colors."
+	btn_cb.pressed.connect(_on_colorblind_pressed)
+	top_bar.add_child(btn_cb)
 	add_child(lbl_goal)
 
 	# T-047: stock display for each good (below the top bar).
@@ -885,6 +900,16 @@ func _make_label(text: String) -> Label:
 	l.custom_minimum_size = Vector2(120, 0)
 	return l
 
+func _on_colorblind_pressed() -> void:
+	if _main == null:
+		return
+	_main.colorblind_mode = not bool(_main.colorblind_mode)
+	for c in get_children():
+		if c is HBoxContainer and c.name == "TopBar":
+			for b in c.get_children():
+				if b is Button and str(b.text).begins_with("Colorblind"):
+					b.text = "Colorblind: %s" % ("on" if _main.colorblind_mode else "off")
+
 func _on_font_pressed() -> void:
 	font_scale_index = (font_scale_index + 1) % FONT_SCALES.size()
 	_apply_font_scale()
@@ -1005,50 +1030,12 @@ func get_action_note() -> String:
 	return _action_note
 
 func get_person_hover_info(cell: Vector2i) -> String:
-	if _main == null or not _main.has_method("get_person_info_for_cell"):
+	if _main == null:
 		return ""
-	return str(_main.get_person_info_for_cell(cell))
+	return str(PersonInfo.info_for_cell(_main, cell))
 
 func get_hover_info(cell: Vector2i) -> String:
-	if _grid == null or _main == null:
-		return ""
-	if not ("buildings" in _grid):
-		return ""
-	var b: Dictionary = _grid.buildings
-	if not b.has(cell):
-		return ""
-	var btype: String = str(b[cell])
-	match btype:
-		"inn":
-			var lvl: int = _main.get_inn_level_for(cell)
-			var rooms: int = _main.get_inn_rooms_for(cell)
-			var occ: int = _main.get_inn_occupied_for(cell)
-			var appeal: float = _main.get_inn_appeal_for(cell)
-			return "Inn (%d,%d) - level %d, rooms %d/%d, appeal %.1f (stock: ale %d, food %d)" % [cell.x, cell.y, lvl, occ, rooms, appeal, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food")]
-		"tavern":
-			var ti: int = int(_main.get_tavern_income()) if _main.has_method("get_tavern_income") else 0
-			return "Tavern (%d,%d) - sells ale; a visit pays %d (stock: ale %d, food %d)" % [cell.x, cell.y, ti, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food")]
-		"market":
-			var mi: int = int(_main.get_market_income()) if _main.has_method("get_market_income") else 0
-			return "Market (%d,%d) - sells goods; a visit pays %d (stock: ale %d, food %d, grain %d)" % [cell.x, cell.y, mi, _main.economy.get_building_stock(cell, "ale"), _main.economy.get_building_stock(cell, "food"), _main.economy.get_building_stock(cell, "grain")]
-		"housing":
-			return "Housing (%d,%d) - homes for residents" % [cell.x, cell.y]
-		"farm":
-			return "Farm (%d,%d) - grows grain (stock: grain %d)" % [cell.x, cell.y, _main.economy.get_building_stock(cell, "grain")]
-		"counting_house":
-			return "Counting House (%d,%d) - collects taxes" % [cell.x, cell.y]
-		"courthouse":
-			return "Courthouse (%d,%d) - lowers crime" % [cell.x, cell.y]
-		"town_hall":
-			return "Town Hall (%d,%d) - town center" % [cell.x, cell.y]
-		"brewery":
-			# T-087: say why the brewery has no grain.
-			var brew_haul: String = _main.economy.haul_block_reason(cell, "grain")
-			var brew_note: String = ""
-			if brew_haul == "cart on the way" or brew_haul.find("no road") >= 0:
-				brew_note = " (" + brew_haul + ")"
-			return "Brewery (%d,%d) - turns grain into ale (stock: grain %d, ale %d)%s" % [cell.x, cell.y, _main.economy.get_building_stock(cell, "grain"), _main.economy.get_building_stock(cell, "ale"), brew_note]
-	return "%s (%d,%d)" % [btype.capitalize(), cell.x, cell.y]
+	return HoverInfo.building_text(_main, _grid, cell)
 
 func get_alert_text() -> String:
 	if lbl_alerts == null:
@@ -1145,12 +1132,12 @@ func _trade_block_reason(action_name: String) -> String:
 		"buy_ale":
 			if _main.money < int(_main.MARKET_BUY_PRICE_ALE):
 				return "not enough coins"
-			if int(_main.market_ale_stock) < 1:
+			if int(_main.caravan_ale_stock) < 1:
 				return "no market ale stock"
 		"buy_food":
 			if _main.money < int(_main.MARKET_BUY_PRICE_FOOD):
 				return "not enough coins"
-			if int(_main.market_food_stock) < 1:
+			if int(_main.caravan_food_stock) < 1:
 				return "no market food stock"
 		"sell_ale":
 			if _main.economy.get_good_stock("ale") < 1:
@@ -1171,12 +1158,12 @@ func _trade_block_reason(action_name: String) -> String:
 		"export_ale":
 			if not _main.is_caravan_present():
 				return "no caravan here"
-			if int(_main.market_ale_stock) < 1:
+			if int(_main.caravan_ale_stock) < 1:
 				return "no market ale stock"
 		"export_food":
 			if not _main.is_caravan_present():
 				return "no caravan here"
-			if int(_main.market_food_stock) < 1:
+			if int(_main.caravan_food_stock) < 1:
 				return "no market food stock"
 	return "requirements not met"
 
@@ -1204,8 +1191,8 @@ func _do_trade(action_name: String, amount: int = 1) -> bool:
 func _update_trade_panel() -> void:
 	if _main == null or lbl_trade_market == null:
 		return
-	var ma: int = int(_main.market_ale_stock)
-	var mf: int = int(_main.market_food_stock)
+	var ma: int = int(_main.caravan_ale_stock)
+	var mf: int = int(_main.caravan_food_stock)
 	var ta: int = int(_main.economy.get_good_stock("ale"))
 	var tf: int = int(_main.economy.get_good_stock("food"))
 	_set_text(lbl_trade_market, "Market stock: ale %d, food %d | Town stock: ale %d, food %d" % [ma, mf, ta, tf])
@@ -1513,7 +1500,10 @@ func _update_warning_markers(delta: float) -> void:
 			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			var ls := LabelSettings.new()
 			ls.font_size = 28
-			ls.font_color = Color(1.0, 0.15, 0.15, 1.0)
+			if _main != null and bool(_main.colorblind_mode):
+				ls.font_color = Color(0.9, 0.5, 0.1, 1.0)
+			else:
+				ls.font_color = Color(1.0, 0.15, 0.15, 1.0)
 			ls.outline_size = 6
 			ls.outline_color = Color(0.0, 0.0, 0.0, 1.0)
 			lbl.label_settings = ls
@@ -1557,7 +1547,10 @@ func _process(_delta: float) -> void:
 	# T-064: flash the money label when coins change.
 	if _last_money >= 0 and _main.money != _last_money:
 		_money_flash = 0.4
-		_money_flash_color = Color(0.3, 0.9, 0.4) if _main.money > _last_money else Color(0.95, 0.35, 0.35)
+		if _main != null and bool(_main.colorblind_mode):
+			_money_flash_color = Color(0.0, 0.45, 0.7) if _main.money > _last_money else Color(0.8, 0.4, 0.0)
+		else:
+			_money_flash_color = Color(0.3, 0.9, 0.4) if _main.money > _last_money else Color(0.95, 0.35, 0.35)
 	_last_money = _main.money
 	_set_text(lbl_money, "Money: %d" % _main.money)
 	# T-052: advisor quest label.
@@ -1650,9 +1643,16 @@ func _process(_delta: float) -> void:
 			hover_cell = _grid.screen_to_cell(_mouse_pos_h)
 			_last_hover_cell = hover_cell
 		# T-053: a person on the hovered cell shows their card, not the building.
-		var person_text: String = get_person_hover_info(hover_cell)
-		var hover_text: String = person_text if person_text != "" else get_hover_info(hover_cell)
-		if person_text == "" and _warning_markers.has(hover_cell):
+		# Cache the scan: rebuild on a new cell or when the refresh timer runs out.
+		_hover_cache_timer += _delta
+		if hover_cell != _hover_cache_cell or _hover_cache_timer >= HOVER_REFRESH:
+			_hover_cache_timer = 0.0
+			_hover_cache_cell = hover_cell
+			var person_text: String = get_person_hover_info(hover_cell)
+			_hover_cache_person_empty = person_text == ""
+			_hover_cache_text = person_text if person_text != "" else get_hover_info(hover_cell)
+		var hover_text: String = _hover_cache_text
+		if _hover_cache_person_empty and _warning_markers.has(hover_cell):
 			var m: Label = _warning_markers[hover_cell]
 			if is_instance_valid(m) and m.has_meta("reason"):
 				hover_text += " - warning: %s" % str(m.get_meta("reason"))
@@ -1887,7 +1887,10 @@ func _process(_delta: float) -> void:
 				_main.toggle_pause()
 			_auto_paused_alert = str(new_alerts[0])
 			if lbl_alerts != null:
-				lbl_alerts.modulate = Color(1.0, 0.3, 0.3)
+				if _main != null and bool(_main.colorblind_mode):
+					lbl_alerts.modulate = Color(0.9, 0.5, 0.1)
+				else:
+					lbl_alerts.modulate = Color(1.0, 0.3, 0.3)
 		# Reset highlight when alerts clear or auto-pause is off.
 		if alerts.is_empty() or not auto_pause_enabled:
 			if lbl_alerts != null:

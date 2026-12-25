@@ -8,8 +8,6 @@ const GOOD_COLORS := {
 	"grain": Color(0.85, 0.75, 0.2),
 	"ale": Color(0.6, 0.4, 0.15),
 	"food": Color(0.7, 0.5, 0.3),
-	"ore": Color(0.5, 0.5, 0.55),
-	"tools": Color(0.45, 0.45, 0.5),
 }
 const DEFAULT_COLOR := Color(0.75, 0.6, 0.35)
 
