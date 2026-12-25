@@ -307,32 +307,50 @@ func _hauls_save() -> Array:
 		})
 	return arr
 
+# T-094: skip hauls with a wrong type, bad good name, or out-of-bounds cells.
 func _load_hauls(arr: Array) -> void:
 	hauls.clear()
 	_next_haul_id = 1
 	for e in arr:
 		if not (e is Dictionary):
 			continue
-		var good: String = str(e.get("good", ""))
+		var good_v = e.get("good", "")
+		if not (good_v is String):
+			continue
+		var good: String = good_v
 		if not main.GOODS.has(good):
 			continue
-		var path: Array = []
-		if e.has("path") and e["path"] is Array:
-			for c in e["path"]:
-				if c is Dictionary:
-					path.append(Vector2i(int(c.get("x", 0)), int(c.get("y", 0))))
-		if path.size() < 2:
+		var from_x: int = _safe_int(e.get("from_x", -1), -1)
+		var from_y: int = _safe_int(e.get("from_y", -1), -1)
+		var to_x: int = _safe_int(e.get("to_x", -1), -1)
+		var to_y: int = _safe_int(e.get("to_y", -1), -1)
+		if not _cell_in_bounds(from_x, from_y) or not _cell_in_bounds(to_x, to_y):
 			continue
-		var id: int = int(e.get("id", _next_haul_id))
+		var path: Array = []
+		var path_ok: bool = true
+		if e.get("path") is Array:
+			for c in e["path"]:
+				if not (c is Dictionary):
+					path_ok = false
+					break
+				var pcx: int = _safe_int(c.get("x", -1), -1)
+				var pcy: int = _safe_int(c.get("y", -1), -1)
+				if not _cell_in_bounds(pcx, pcy):
+					path_ok = false
+					break
+				path.append(Vector2i(pcx, pcy))
+		if not path_ok or path.size() < 2:
+			continue
+		var id: int = maxi(_safe_int(e.get("id", _next_haul_id), _next_haul_id), 1)
 		hauls.append({
 			"id": id,
 			"good": good,
-			"amount": maxi(0, int(e.get("amount", 0))),
-			"from": Vector2i(int(e.get("from_x", 0)), int(e.get("from_y", 0))),
-			"to": Vector2i(int(e.get("to_x", 0)), int(e.get("to_y", 0))),
+			"amount": clampi(_safe_int(e.get("amount", 0), 0), 0, main.GOOD_STOCK_CAP),
+			"from": Vector2i(from_x, from_y),
+			"to": Vector2i(to_x, to_y),
 			"path": path,
-			"seg": clampi(int(e.get("seg", 0)), 0, path.size() - 1),
-			"t": clampf(float(e.get("t", 0.0)), 0.0, 1.0),
+			"seg": clampi(_safe_int(e.get("seg", 0), 0), 0, path.size() - 1),
+			"t": clampf(float(e.get("t", 0.0)) if (e.get("t", 0.0) is int or e.get("t", 0.0) is float) else 0.0, 0.0, 1.0),
 		})
 		_next_haul_id = maxi(_next_haul_id, id + 1)
 
@@ -411,18 +429,34 @@ func _building_stock_save() -> Array:
 		arr.append({"x": cell.x, "y": cell.y, "stocks": s.duplicate()})
 	return arr
 
+func _cell_in_bounds(x: int, y: int) -> bool:
+	var g = _get_grid()
+	if g != null:
+		return x >= 0 and y >= 0 and x < int(g.GRID_W) and y < int(g.GRID_H)
+	return x >= 0 and y >= 0 and x < 24 and y < 16
+
+func _safe_int(v, def: int) -> int:
+	if v is int or v is float:
+		return int(v)
+	return def
+
+# T-094: skip entries with a wrong type or an out-of-bounds cell; clamp amounts.
 func _load_building_stock(arr: Array) -> void:
 	building_stock.clear()
 	for e in arr:
 		if not (e is Dictionary):
 			continue
-		var cell := Vector2i(int(e.get("x", 0)), int(e.get("y", 0)))
+		var x: int = _safe_int(e.get("x", -1), -1)
+		var y: int = _safe_int(e.get("y", -1), -1)
+		if not _cell_in_bounds(x, y):
+			continue
+		var cell := Vector2i(x, y)
 		var stocks: Dictionary = {}
 		if e.has("stocks") and e["stocks"] is Dictionary:
-			stocks = e["stocks"].duplicate()
+			stocks = e["stocks"]
 		building_stock[cell] = {"grain": 0, "ale": 0, "food": 0, "ore": 0, "tools": 0}
 		for good in main.GOODS:
-			building_stock[cell][good] = clampi(int(stocks.get(good, 0)), 0, main.GOOD_STOCK_CAP)
+			building_stock[cell][good] = clampi(_safe_int(stocks.get(good, 0), 0), 0, main.GOOD_STOCK_CAP)
 
 func _process_businesses(delta: float) -> void:
 	var buildings: Dictionary = _get_buildings_ref()

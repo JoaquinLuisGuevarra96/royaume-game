@@ -2703,6 +2703,8 @@ func _init():
 		else:
 			bad_f48.store_string("{ this is not a save")
 			bad_f48.close()
+		if FileAccess.file_exists(sp48_2 + ".bak"):
+			DirAccess.remove_absolute(sp48_2 + ".bak")
 		var ok_bad48: bool = ui.load_from_slot(2)
 		var err_bad48: String = ""
 		if ui.get("lbl_save_error") != null:
@@ -2719,6 +2721,10 @@ func _init():
 			DirAccess.remove_absolute(sp48_1)
 		if FileAccess.file_exists(sp48_2):
 			DirAccess.remove_absolute(sp48_2)
+		if FileAccess.file_exists(sp48_1 + ".bak"):
+			DirAccess.remove_absolute(sp48_1 + ".bak")
+		if FileAccess.file_exists(sp48_2 + ".bak"):
+			DirAccess.remove_absolute(sp48_2 + ".bak")
 		if failures.size() == f48d:
 			t048_markers.append("T-048 AC-4 PASS")
 		# Restore town state for the remaining checks.
@@ -4989,6 +4995,242 @@ func _init():
 		ts.set_speed(t93_speed)
 	if t093_ok:
 		print("T-093 AC-1 PASS")
+
+	# T-094: hardened saves. Temp file plus rename, one backup per slot with
+	# recovery, bounds and type validation on load, and stale placed nodes freed.
+	var t094_ok: bool = true
+	if instance == null or grid == null or ts == null or not instance.has_method("save_game") or not instance.has_method("load_game"):
+		t094_ok = false
+		failures.append("T-094: instance, grid, time or save methods missing")
+	else:
+		var t94_slot: int = 2
+		var t94_path: String = ProjectSettings.globalize_path("user://save_%d.json" % t94_slot)
+		var t94_bak: String = t94_path + ".bak"
+		var t94_tmp: String = t94_path + ".tmp"
+		for p in [t94_path, t94_bak, t94_tmp]:
+			if FileAccess.file_exists(p):
+				DirAccess.remove_absolute(p)
+		var t94_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		var t94_placed_arr: Array = []
+		for c in grid.get_placed():
+			var col: Color = grid.get_placed()[c]
+			t94_placed_arr.append({"x": c.x, "y": c.y, "r": col.r, "g": col.g, "b": col.b})
+		var t94_stock: Dictionary = instance.building_stock.duplicate(true)
+		var t94_timers: Dictionary = instance.business_timers.duplicate(true)
+		var t94_money: int = instance.money
+		var t94_population: int = instance.population
+		var t94_happiness: float = instance.happiness
+		var t94_slot_before: int = instance.current_slot
+		var t94_residents: Array = instance.residents.duplicate(true)
+		var t94_next_id: int = instance.next_resident_id
+		var t94_day: int = int(ts.day)
+		var t94_hour: float = float(ts.hour)
+		var t94_speed: float = float(ts.speed)
+		var t94_paused: bool = bool(ts.paused)
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		instance.business_timers.clear()
+		instance.population = 0
+		instance.money = 111
+		# Save twice: the second save keeps the first as one backup.
+		instance.save_game(t94_slot)
+		if FileAccess.file_exists(t94_tmp):
+			t094_ok = false
+			failures.append("T-094: temp file left after save")
+		instance.money = 222
+		instance.save_game(t94_slot)
+		if not FileAccess.file_exists(t94_bak):
+			t094_ok = false
+			failures.append("T-094: no backup after the second save")
+		else:
+			var bf94 := FileAccess.open(t94_bak, FileAccess.READ)
+			if bf94 != null:
+				var bj94 = JSON.parse_string(bf94.get_as_text())
+				bf94.close()
+				if not (bj94 is Dictionary) or int(bj94.get("money", -1)) != 111:
+					t094_ok = false
+					failures.append("T-094: backup does not hold the previous save")
+			else:
+				t094_ok = false
+				failures.append("T-094: could not read the backup")
+		# A corrupt main file loads the backup instead.
+		var wf94 := FileAccess.open(t94_path, FileAccess.WRITE)
+		if wf94 != null:
+			wf94.store_string("{ this is not a save")
+			wf94.close()
+		if not instance.load_game(t94_slot):
+			t094_ok = false
+			failures.append("T-094: a corrupt save did not load its backup")
+		elif instance.money != 111:
+			t094_ok = false
+			failures.append("T-094: backup recovery loaded money %d, expected 111" % instance.money)
+		# A corrupt main file and a corrupt backup fail cleanly.
+		var wf94b := FileAccess.open(t94_path + ".bak", FileAccess.WRITE)
+		if wf94b != null:
+			wf94b.store_string("{ broken too")
+			wf94b.close()
+		instance.money = 321
+		if instance.load_game(t94_slot):
+			t094_ok = false
+			failures.append("T-094: a broken save with a broken backup loaded")
+		elif instance.money != 321:
+			t094_ok = false
+			failures.append("T-094: a failed load changed the town")
+		# Type and bounds validation on load.
+		for p in [t94_path, t94_bak, t94_tmp]:
+			if FileAccess.file_exists(p):
+				DirAccess.remove_absolute(p)
+		instance.money = 432
+		instance.population = 3
+		instance.happiness = 60.0
+		instance.save_game(t94_slot)
+		var rf94 := FileAccess.open(t94_path, FileAccess.READ)
+		var raw94: Dictionary = {}
+		if rf94 != null:
+			var pj94 = JSON.parse_string(rf94.get_as_text())
+			rf94.close()
+			if pj94 is Dictionary:
+				raw94 = pj94
+		if raw94.is_empty():
+			t094_ok = false
+			failures.append("T-094: could not read the test save")
+		else:
+			raw94["money"] = "lots"
+			raw94["population"] = -5
+			raw94["happiness"] = 500
+			raw94["time_day"] = "day"
+			raw94["speed"] = 999.0
+			raw94["time_hour"] = 99.0
+			raw94["crime"] = 999.0
+			raw94["quest_index"] = -10
+			raw94["market_ale_stock"] = -5
+			raw94["placed"] = [{"x": 999, "y": 2}, {"x": "a", "y": 3}, {"x": 3, "y": 3, "r": "red"}, {"x": 4, "y": 4, "r": 2.0, "g": -1.0, "b": 0.5}]
+			raw94["buildings"] = [{"x": -1, "y": 4, "type": "inn"}, {"x": 5, "y": 5, "type": 42}, {"x": 6, "y": 6, "type": "castle"}, {"x": 7, "y": 7, "type": "farm"}]
+			raw94["worker_assignments"] = ["bad", {"x": 50, "y": 5, "count": 2}, {"x": 8, "y": 8, "count": "many"}]
+			raw94["inn_states"] = ["bad", {"x": 7, "y": 7, "level": 99, "rooms": -3, "occupied": 999}]
+			raw94["building_stock"] = [{"x": 99, "y": 1, "stocks": {"grain": 5}}, {"x": 7, "y": 7, "stocks": {"grain": 999, "ale": "x"}}]
+			raw94["business_timers"] = [{"x": 7, "y": 7, "t": "fast"}, {"x": 99, "y": 99, "t": 5.0}]
+			raw94["hauls"] = [{"good": "grain", "from_x": 0, "from_y": 0, "to_x": 999, "to_y": 0, "path": [{"x": 0, "y": 0}, {"x": 999, "y": 0}]}]
+			raw94["residents"] = ["bad", {"id": "x", "name": "Test", "age": 7, "joined_day": -4}]
+			raw94["resident_entities"] = ["bad", {"x": 999999, "z": -50, "id": "x"}]
+			var wf94c := FileAccess.open(t94_path, FileAccess.WRITE)
+			wf94c.store_string(JSON.stringify(raw94))
+			wf94c.close()
+			if not instance.load_game(t94_slot):
+				t094_ok = false
+				failures.append("T-094: a save with bad fields did not load")
+			else:
+				if instance.population != 0 or absf(instance.happiness - 100.0) > 0.001:
+					t094_ok = false
+					failures.append("T-094: population or happiness not clamped (pop %d happy %f)" % [instance.population, instance.happiness])
+				if ts.day != 1 or ts.speed > 8.0 or ts.hour > 24.0 or instance.crime > 100.0:
+					t094_ok = false
+					failures.append("T-094: time, speed or crime not clamped")
+				if instance.quest_index != 0 or instance.market_ale_stock != 0:
+					t094_ok = false
+					failures.append("T-094: quest index or market stock not clamped")
+				if instance.money < 0:
+					t094_ok = false
+					failures.append("T-094: money is negative")
+				var p94: Dictionary = grid.get_placed()
+				if p94.size() != 2 or not p94.has(Vector2i(4, 4)) or not p94.has(Vector2i(3, 3)):
+					t094_ok = false
+					failures.append("T-094: bad placed cells were not filtered")
+				elif absf(p94[Vector2i(4, 4)].r - 1.0) > 0.001 or absf(p94[Vector2i(4, 4)].g - 0.0) > 0.001 or absf(p94[Vector2i(4, 4)].b - 0.5) > 0.001:
+					t094_ok = false
+					failures.append("T-094: placed color not clamped")
+				elif absf(p94[Vector2i(3, 3)].r - 0.6) > 0.001:
+					t094_ok = false
+					failures.append("T-094: bad placed color did not use the default")
+				var b94: Dictionary = grid.get_buildings()
+				if b94.size() != 1 or str(b94.get(Vector2i(7, 7), "")) != "farm":
+					t094_ok = false
+					failures.append("T-094: bad buildings were not filtered")
+				if instance.worker_assignments.has(Vector2i(50, 5)) or instance.worker_assignments.has(Vector2i(8, 8)):
+					t094_ok = false
+					failures.append("T-094: bad worker assignments were kept")
+				if not instance.building_stock.has(Vector2i(7, 7)) or instance.building_stock.has(Vector2i(99, 1)):
+					t094_ok = false
+					failures.append("T-094: bad building stock cells were kept")
+				elif instance.get_building_stock(Vector2i(7, 7), "grain") != instance.GOOD_STOCK_CAP or instance.get_building_stock(Vector2i(7, 7), "ale") != 0:
+					t094_ok = false
+					failures.append("T-094: building stock not clamped")
+				if not instance.business_timers.has(Vector2i(7, 7)) or instance.business_timers.has(Vector2i(99, 99)):
+					t094_ok = false
+					failures.append("T-094: bad business timers were kept")
+				if instance.get_haul_count() != 0:
+					t094_ok = false
+					failures.append("T-094: an out-of-bounds haul was kept")
+				if instance.residents.size() != 1 or str(instance.residents[0].get("age", "")) != "adult" or int(instance.residents[0].get("joined_day", 0)) != 1:
+					t094_ok = false
+					failures.append("T-094: bad resident record was not sanitized")
+				if instance.inn_states.has(Vector2i(7, 7)):
+					var st94: Dictionary = instance.inn_states[Vector2i(7, 7)]
+					if int(st94.get("level", 0)) != instance.INN_MAX_LEVEL or int(st94.get("rooms", 0)) != 1 or int(st94.get("occupied", 0)) != instance.INN_MAX_ROOMS:
+						t094_ok = false
+						failures.append("T-094: inn state not clamped")
+		# Loading a save with fewer tiles frees the stale placed tile nodes.
+		_t057_clear_grid(grid)
+		instance.clear_carts()
+		instance.building_stock.clear()
+		grid.load_placed_from_array([])
+		grid.place_tile(Vector2i(2, 2))
+		grid.place_tile(Vector2i(3, 2))
+		instance.save_game(t94_slot)
+		var rf94b := FileAccess.open(t94_path, FileAccess.READ)
+		var raw94b: Dictionary = {}
+		if rf94b != null:
+			var pj94b = JSON.parse_string(rf94b.get_as_text())
+			rf94b.close()
+			if pj94b is Dictionary:
+				raw94b = pj94b
+		if not raw94b.is_empty():
+			raw94b["placed"] = [{"x": 2, "y": 2, "r": 0.6, "g": 0.4, "b": 0.2}]
+			var wf94d := FileAccess.open(t94_path, FileAccess.WRITE)
+			wf94d.store_string(JSON.stringify(raw94b))
+			wf94d.close()
+			var old_node94 = grid._placed_nodes.get(Vector2i(3, 2))
+			if old_node94 == null:
+				t094_ok = false
+				failures.append("T-094: stale tile node missing before load")
+			elif not instance.load_game(t94_slot):
+				t094_ok = false
+				failures.append("T-094: stale tile load failed")
+			else:
+				if grid._placed_nodes.has(Vector2i(3, 2)):
+					t094_ok = false
+					failures.append("T-094: stale placed tile node was not freed")
+				if not grid._placed_nodes.has(Vector2i(2, 2)):
+					t094_ok = false
+					failures.append("T-094: kept placed tile node is missing")
+				if grid.get_placed().has(Vector2i(3, 2)) or not grid.get_placed().has(Vector2i(2, 2)):
+					t094_ok = false
+					failures.append("T-094: placed tiles after load are wrong")
+		for p in [t94_path, t94_bak, t94_tmp]:
+			if FileAccess.file_exists(p):
+				DirAccess.remove_absolute(p)
+			if p == t94_path:
+				if FileAccess.file_exists(t94_bak):
+					DirAccess.remove_absolute(t94_bak)
+		# Restore the state used by earlier checks.
+		grid.load_placed_from_array(t94_placed_arr)
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t94_buildings)
+		instance.building_stock = t94_stock.duplicate(true)
+		instance.business_timers = t94_timers.duplicate(true)
+		instance.money = t94_money
+		instance.population = t94_population
+		instance.happiness = t94_happiness
+		instance.current_slot = t94_slot_before
+		instance.residents = t94_residents
+		instance.next_resident_id = t94_next_id
+		ts.day = t94_day
+		ts.hour = t94_hour
+		ts.speed = t94_speed
+		ts.paused = t94_paused
+	if t094_ok:
+		print("T-094 AC-1 PASS")
 
 	for m in t057_markers:
 		print(m)
