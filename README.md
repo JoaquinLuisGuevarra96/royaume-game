@@ -44,7 +44,7 @@ You are the town leader. You found the town from scratch on empty land next to a
 ## Verification
 
 - Smoke test: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/smoke.gd` (prints `SMOKE PASS`).
-- Performance benchmark: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/perf.gd` (prints `PERF PASS` below 5.0 ms).
+- Performance benchmark: `"C:/Program Files/Godot/Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/perf.gd` (small town 20 buildings / 40 passerbys below 5.0 ms, large town 100 buildings / 200 passerbys below 20.0 ms; prints `PERF PASS`).
 
 ## Development
 

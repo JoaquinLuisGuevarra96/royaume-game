@@ -650,7 +650,7 @@ func get_inn_appeal() -> float:
 	return appeal
 
 # T-076: hooks called by GridMap when a building is placed or removed.
-func on_building_placed(cell: Vector2i, btype: String) -> void:
+func on_building_placed(_cell: Vector2i, _btype: String) -> void:
 	# T-076: per-inn state is created lazily on first per-building action.
 	pass
 

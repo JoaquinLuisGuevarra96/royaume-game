@@ -1,4 +1,9 @@
 # gdtoolkit config for Royaume
-# Disable the most noisy rule for now; revisit after the god-object split.
+# Disabled rules are existing baseline debt from the god-object files
+# (main.gd, ui_shell.gd, grid_map.gd). Tighten them after the god-object split.
 disable:
   - class-definitions-order
+  - max-line-length
+  - max-file-lines
+  - max-public-methods
+  - max-returns

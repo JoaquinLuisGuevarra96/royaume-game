@@ -22,10 +22,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Godot
-        uses: chickensoft-games/setup-godot@v2
+        uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2
         with:
           version: "4.8.0"
           use-dotnet: false
@@ -45,8 +45,16 @@ jobs:
           set -euo pipefail
           godot --headless --path game --script res://tests/smoke.gd > smoke.log 2>&1
           cat smoke.log
+          if grep -q "SMOKE FAIL" smoke.log; then
+            echo "::error::Smoke test reported SMOKE FAIL"
+            exit 1
+          fi
           if ! grep -q "SMOKE PASS" smoke.log; then
             echo "::error::Smoke test did not print SMOKE PASS"
+            exit 1
+          fi
+          if grep -v "BUG: Unreferenced\|RID allocations\|Pages in use\|PagedAllocator" smoke.log | grep -q "ERROR"; then
+            echo "::error::Smoke test reported ERROR"
             exit 1
           fi
 
@@ -55,8 +63,16 @@ jobs:
           set -euo pipefail
           godot --headless --path game --script res://tests/perf.gd > perf.log 2>&1
           cat perf.log
+          if grep -q "PERF FAIL" perf.log; then
+            echo "::error::Performance benchmark reported PERF FAIL"
+            exit 1
+          fi
           if ! grep -q "PERF PASS" perf.log; then
             echo "::error::Performance benchmark did not print PERF PASS"
+            exit 1
+          fi
+          if grep -v "BUG: Unreferenced\|RID allocations\|Pages in use\|PagedAllocator" perf.log | grep -q "ERROR"; then
+            echo "::error::Performance benchmark reported ERROR"
             exit 1
           fi
 
@@ -72,27 +88,82 @@ jobs:
 
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: godot-logs
           path: |
             import.log
             smoke.log
+            perf.log
             scene.log
           retention-days: 7
 
-  gdlint:
-    name: GDScript lint (warning)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    continue-on-error: true
+  windows-smoke:
+    name: Windows smoke check
+    runs-on: windows-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2
+        with:
+          version: "4.8.0"
+          use-dotnet: false
+
+      - name: Import project
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path game --import > import.log 2>&1 || true
+          cat import.log
+          if grep -v "BUG: Unreferenced\|RID allocations\|Pages in use\|PagedAllocator" import.log | grep -q "ERROR"; then
+            echo "::error::Godot import reported ERROR"
+            exit 1
+          fi
+
+      - name: Run smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path game --script res://tests/smoke.gd > smoke.log 2>&1
+          cat smoke.log
+          if grep -q "SMOKE FAIL" smoke.log; then
+            echo "::error::Smoke test reported SMOKE FAIL"
+            exit 1
+          fi
+          if ! grep -q "SMOKE PASS" smoke.log; then
+            echo "::error::Smoke test did not print SMOKE PASS"
+            exit 1
+          fi
+          if grep -v "BUG: Unreferenced\|RID allocations\|Pages in use\|PagedAllocator" smoke.log | grep -q "ERROR"; then
+            echo "::error::Smoke test reported ERROR"
+            exit 1
+          fi
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-smoke-logs
+          path: |
+            import.log
+            smoke.log
+          retention-days: 7
+
+  gdlint:
+    name: GDScript lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.x"
 
@@ -100,4 +171,4 @@ jobs:
         run: pip install gdtoolkit
 
       - name: Run gdlint
-        run: gdlint game/scripts || true
+        run: gdlint game/scripts
