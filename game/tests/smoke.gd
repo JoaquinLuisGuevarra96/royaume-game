@@ -4421,6 +4421,97 @@ func _init():
 		if t90_ok:
 			print("T-090 AC-1 PASS")
 
+	# T-052: advisor tasks scale with town growth.
+	var t052_ok: bool = true
+	if instance == null or grid == null:
+		t052_ok = false
+		failures.append("T-052: instance or grid missing")
+	else:
+		var t52_buildings: Array = grid.get_buildings_array() if grid.has_method("get_buildings_array") else []
+		var t52_money: int = instance.money
+		var t52_income: int = instance.total_income
+		var t52_index: int = instance.quest_index
+		var t52_day_log: Array = instance.day_log.duplicate(true)
+		var t52_day_events: Array = instance.day_events.duplicate()
+		_t057_clear_grid(grid)
+		instance.quest_index = 0
+		var t52_text: String = str(instance.get_quest_text())
+		for part52 in ["Place an inn", "0/1", "reward: 25 coins"]:
+			if t52_text.find(part52) < 0:
+				t052_ok = false
+				failures.append("T-052: first task text misses %s: %s" % [part52, t52_text])
+		# First round: one inn, then one house, each with its own reward.
+		grid.place_building(Vector2i(4, 9), "inn")
+		instance.check_quest("inn")
+		if instance.quest_index != 1 or instance.money != t52_money + 25:
+			t052_ok = false
+			failures.append("T-052: first inn did not pay 25 and move on")
+		if str(instance.get_quest_text()).find("Build housing for residents") < 0:
+			t052_ok = false
+			failures.append("T-052: the next task is not housing: " + str(instance.get_quest_text()))
+		grid.place_building(Vector2i(6, 9), "housing")
+		instance.check_quest("housing")
+		if instance.quest_index != 2:
+			t052_ok = false
+			failures.append("T-052: housing task did not complete")
+		# A building that is not the task target does nothing.
+		grid.place_building(Vector2i(8, 9), "brewery")
+		instance.check_quest("brewery")
+		if instance.quest_index != 2:
+			t052_ok = false
+			failures.append("T-052: a brewery completed the farm task")
+		# Second round: the inn task now asks for two inns and pays 35.
+		instance.quest_index = instance.QUEST_STEPS.size()
+		if instance.get_quest_target() != 2 or instance.get_quest_reward() != 35:
+			t052_ok = false
+			failures.append("T-052: second round target %d reward %d" % [instance.get_quest_target(), instance.get_quest_reward()])
+		if str(instance.get_quest_text()).find("1/2") < 0:
+			t052_ok = false
+			failures.append("T-052: second round text misses 1/2: " + str(instance.get_quest_text()))
+		instance.check_quest("inn")
+		if instance.quest_index != instance.QUEST_STEPS.size():
+			t052_ok = false
+			failures.append("T-052: one inn completed a two-inn task")
+		var t52_before: int = instance.money
+		grid.place_building(Vector2i(10, 9), "inn")
+		instance.check_quest("inn")
+		if instance.money != t52_before + 35:
+			t052_ok = false
+			failures.append("T-052: second inn task paid %d, expected 35" % (instance.money - t52_before))
+		# Later rounds keep scaling: target and reward both grow.
+		instance.quest_index = instance.QUEST_STEPS.size() * 3
+		if instance.get_quest_target() != 4 or instance.get_quest_reward() != 55:
+			t052_ok = false
+			failures.append("T-052: round 4 target %d reward %d" % [instance.get_quest_target(), instance.get_quest_reward()])
+		# Quest progress survives save and load, so a reload does not pay again.
+		var t52_slot: int = 95
+		instance.quest_index = instance.QUEST_STEPS.size() + 2
+		if not instance.save_game(t52_slot):
+			t052_ok = false
+			failures.append("T-052: save_game failed")
+		else:
+			instance.quest_index = 0
+			if not instance.load_game(t52_slot):
+				t052_ok = false
+				failures.append("T-052: load_game failed")
+			elif instance.quest_index != instance.QUEST_STEPS.size() + 2:
+				t052_ok = false
+				failures.append("T-052: quest progress after load is %d" % instance.quest_index)
+			elif instance.get_quest_target() != 2:
+				t052_ok = false
+				failures.append("T-052: loaded task asks for %d buildings" % instance.get_quest_target())
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save_%d.json" % t52_slot))
+		# Restore the town.
+		instance.quest_index = t52_index
+		instance.money = t52_money
+		instance.total_income = t52_income
+		instance.day_log = t52_day_log
+		instance.day_events = t52_day_events
+		if grid.has_method("load_buildings_from_array"):
+			grid.load_buildings_from_array(t52_buildings)
+	if t052_ok:
+		print("T-052 AC-1 PASS")
+
 	# T-053: hovering a person shows their name, origin, home, job, needs and wants.
 	var t053_ok: bool = true
 	if instance == null or ui == null or grid == null or passerbys == null:

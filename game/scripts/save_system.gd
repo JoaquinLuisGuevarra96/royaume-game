@@ -68,6 +68,8 @@ func save_game(slot: int = -1) -> bool:
 		"day_log_expense_mark": main._day_log_expense_mark,
 		"camera": (main._get_camera().get_save_state() if (main._get_camera() != null and main._get_camera().has_method("get_save_state")) else {}),
 		"tutorial_step": main.tutorial_step,
+		# T-052: keep the advisor chain where it is, so a reload does not pay again.
+		"quest_index": main.quest_index,
 		"tutorial_skipped": main.tutorial_skipped,
 		"weather": main.weather,
 		"inn_level": main.inn_level,
@@ -201,6 +203,8 @@ func load_game(slot: int = -1) -> bool:
 	main.market_day_active = bool(parsed.get("market_day_active", main.market_day_active))
 	main.last_market_day = int(parsed.get("last_market_day", main.last_market_day))
 	main.tutorial_step = int(parsed.get("tutorial_step", 0))
+	# T-052: old saves have no quest_index; the chain then starts at the first task.
+	main.quest_index = maxi(int(parsed.get("quest_index", 0)), 0)
 	main.tutorial_skipped = bool(parsed.get("tutorial_skipped", false))
 	main.weather = str(parsed.get("weather", "clear"))
 	main.inn_level = clampi(int(parsed.get("inn_level", 1)), 1, main.INN_MAX_LEVEL)
